@@ -3,8 +3,7 @@
 namespace App\Core;
 
 /**
- * Minimal .env loader — used as fallback when composer/vendor is absent.
- * If vlucas/phpdotenv is installed via composer, bootstrap.php uses that instead.
+ * Minimal .env loader (no external library, no Composer).
  */
 class Env
 {

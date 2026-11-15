@@ -4,6 +4,7 @@ use App\Controllers\DocumentController;
 use App\Controllers\CustomerController;
 use App\Controllers\ItemController;
 use App\Controllers\AuthController;
+use App\Controllers\PasswordResetController;
 use App\Controllers\LogController;
 use App\Controllers\NoteController;
 use App\Controllers\SettingsController;
@@ -21,6 +22,10 @@ $router->post('/login',         [AuthController::class, 'login'],      ['public'
 $router->get('/login/verify',   [AuthController::class, 'showVerify'], ['public' => true]);
 $router->post('/login/verify',  [AuthController::class, 'verify'],     ['public' => true]);
 $router->post('/login/resend',  [AuthController::class, 'resendCode'], ['public' => true]);
+$router->get('/forgot-password',  [PasswordResetController::class, 'showForgot'], ['public' => true]);
+$router->post('/forgot-password', [PasswordResetController::class, 'sendLink'],   ['public' => true]);
+$router->get('/reset-password',   [PasswordResetController::class, 'showReset'],  ['public' => true]);
+$router->post('/reset-password',  [PasswordResetController::class, 'reset'],      ['public' => true]);
 $router->post('/logout',        [AuthController::class, 'logout'],     ['public' => true, 'csrf' => false]);
 
 $router->get('/profile',           [ProfileController::class, 'show']);

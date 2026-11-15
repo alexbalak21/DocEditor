@@ -23,6 +23,7 @@ class AuthController
             'title' => 'Sign in',
             'next'  => (string) $request->query('next', ''),
             'error' => Session::pull('login_error'),
+            'success' => Session::pull('login_success'),
             'email' => (string) Session::pull('login_email', ''),
         ], layout: 'auth');
     }

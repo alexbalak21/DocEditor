@@ -142,6 +142,12 @@ Copy `.env.example` to `.env`. Never commit it, never put it in a zip you share.
 | `REMEMBER_GRACE_SECONDS` | 60 | The previous token stays valid this long after rotation (parallel tabs) |
 | `REMEMBER_BIND_IP` | false | `true` requires the same network (IPv4 /24, IPv6 /48) |
 | `REMEMBER_DEVICE_CHECK_SECONDS` | 30 | How often a live session re-checks that its device is still valid |
+| `APP_URL` | (empty) | Public address of the app **including any sub-folder**, no trailing slash (e.g. `https://docs.example.com` or `http://localhost/DocEditor`). Used to build the link in password-reset emails. Required in production. |
+| `TWO_FACTOR_ENABLED` / `OTP_LIFETIME_MINUTES` | true / 10 | Email sign-in code and its lifetime |
+| `RESET_TOKEN_MINUTES` | 15 | How long a password-reset link works |
+| `MAIL_DRIVER` | mail | `mail` (PHP mail()), `smtp`, or `log` (writes the email, including links and codes, to the app log: development only) |
+| `MAIL_HOST` / `MAIL_PORT` / `MAIL_ENCRYPTION` / `MAIL_USERNAME` / `MAIL_PASSWORD` | | SMTP settings (`MAIL_ENCRYPTION` = tls, ssl or none) |
+| `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | | Sender of every email |
 
 `config/app.php` is informational; the app reads `.env` through `Env::get()`.
 
@@ -159,6 +165,8 @@ Copy `.env.example` to `.env`. Never commit it, never put it in a zip you share.
 | 006 | `006_encryption.sql` | widens columns to MEDIUMTEXT, drops indexes on now-encrypted columns |
 | 007 | `007_notes.sql` | `notes` |
 | 008 | `008_template_id.sql` | `documents.template_id` + backfill |
+| 009 | `009_two_factor.sql` | `two_factor_codes` (email sign-in codes) |
+| 010 | `010_password_resets.sql` | `password_resets` (hashed reset tokens), `password_reset_requests` (rate limiting) |
 
 Phpmyadmin users can paste the `.sql` files one by one.
 
@@ -254,6 +262,7 @@ Every list page (`/documents`, `/customers`, `/items`) has **Export JSON** and *
 - **Login throttling** (`login_attempts`): 5 failures per email+IP and 20 per IP within 15 minutes -> blocked with a generic message. The post-login `next=` redirect only accepts paths inside the app.
 - **Session**: cookie `doceditor_sid`, HttpOnly, SameSite=Lax, Secure on HTTPS, stored in `storage/sessions`, idle timeout `SESSION_LIFETIME`, id regenerated at login, `users.auth_version` bumped on password change to invalidate other sessions.
 - **CSRF**: token in `_token` field or `X-CSRF-Token` header on every POST (except `/logout`). The page's `fetch` wrapper refreshes the token once on 419 and shows a re-login banner on 401.
+- **Forgot password** (migration 010): `/forgot-password` asks for an email and always answers the same thing, whether the account exists or not (the answer is sent before the lookup and the email, so timing does not leak either). A 256-bit random token is emailed as a link `APP_URL/reset-password?token=...`; only its SHA-256 is stored. The link works **once**, for `RESET_TOKEN_MINUTES` (15), and a newer link cancels older ones. Opening it moves the token into the session and redirects to a clean address (not left in the address bar/history). Limits: 3 requests per email and 10 per IP per hour (unknown addresses count too). Setting the new password (min 10 characters, different from the current one) bumps `auth_version` (every session ends), deletes every remembered device, cancels pending 2FA codes and sends a "password changed" email. The user is **not** signed in automatically: they sign in normally, so the email-code step still applies. Without `APP_URL`, links are only built on localhost or when `APP_ENV` is not `production`, so a forged `Host` header cannot poison the email.
 - **Remembered devices** ("keep me signed in", migration 004): cookie `doceditor_remember = selector(24 hex).validator(64 hex)`. Only `sha256(validator)` is stored. The token rotates at least hourly with a short grace window for parallel tabs; reuse of a stale token revokes the device (theft check). Each device stores browser, OS, user agent, creation and last IP; the IP is enforced only with `REMEMBER_BIND_IP=true` (/24 or /48). Expiry slides forward on use; optional absolute limit; max 20 devices per user; revocable one by one or "all others" from `/profile`. A silent ping `GET /api/session/ping` every 4 minutes keeps the session alive and re-checks the device.
 - **Encryption at rest**: libsodium `secretbox` (XSalsa20-Poly1305), random 24-byte nonce per value, stored as `base64(nonce || ciphertext)`. Encrypted: `documents.customer`, `documents.data`, all `customers` columns. Not encrypted: document type, number, date, status (needed for filters), items catalogue, notes. Consequence: searches on encrypted fields run in PHP after decryption (fine for thousands of rows, not millions).
 - **Headers**: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy`, HSTS on HTTPS.
@@ -283,6 +292,9 @@ All POST routes need CSRF. JSON responses are `{ok:true,...}` or `{ok:false,erro
 | Method | Path | Notes |
 |---|---|---|
 | GET/POST | `/login` | public; fields email, password, remember |
+| GET/POST | `/forgot-password` | public; field email; same response for every address |
+| GET | `/reset-password?token=` | public; checks the link, stores it in the session, redirects to `/reset-password` |
+| GET/POST | `/reset-password` | public; fields password, confirm_password |
 | POST | `/logout` | public, no CSRF |
 | GET | `/profile` | page |
 | POST | `/profile` | update name/email |
@@ -366,6 +378,7 @@ mysqldump --single-transaction -u USER -p doceditor | gzip > doceditor-$(date +%
 |---|---|
 | "requires the PHP sodium extension" | enable `extension=sodium` |
 | Blank page / 500 | check `storage/logs/app-*.log` and the PHP error log; set `APP_DEBUG=true` temporarily on localhost only |
+| No reset email arrives | With `MAIL_DRIVER=log` the email is not sent: open `/logs` and look for `mail.log_driver`, the link is in its `body`. In production set `MAIL_DRIVER=smtp` (or a working `mail()`), a valid `MAIL_FROM_ADDRESS` and `APP_URL`; check `/logs` for `password_reset.send_failed` or `password_reset.no_app_url` |
 | Login loops back | `storage/sessions` not writable, or cookies blocked |
 | 419 on save | session expired; the page refreshes the token once, then asks to log in |
 | Preview empty | JS error; open the browser console. The editor script block must be present in `editor_body.php` |

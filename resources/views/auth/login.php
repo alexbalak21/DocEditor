@@ -15,6 +15,9 @@
     </div>
     <h1>Sign in</h1>
 
+    <?php if (!empty($success)): ?>
+      <div class="alert alert-success" role="status"><?= e($success) ?></div>
+    <?php endif; ?>
     <?php if ($error): ?>
       <div class="alert alert-error" role="alert"><?= e($error) ?></div>
     <?php endif; ?>
@@ -27,6 +30,9 @@
     <div class="field">
       <label for="password">Password</label>
       <input id="password" type="password" name="password" required autocomplete="current-password">
+      <div style="text-align:right;margin-top:6px">
+        <a href="<?= BASE_URL ?>/forgot-password" style="font-size:12.5px;color:var(--ui-primary);text-decoration:none">Forgot password?</a>
+      </div>
     </div>
 
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#5a6070;margin:2px 0 14px;cursor:pointer">

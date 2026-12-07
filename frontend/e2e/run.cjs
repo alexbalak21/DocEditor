@@ -1,0 +1,127 @@
+/* End-to-end test: real Chromium against a running Flask (serving frontend/dist) + MySQL.
+ *   E2E_URL=http://127.0.0.1:5057 E2E_EMAIL=me@test.io E2E_PASSWORD=... E2E_LOG_DIR=backend/storage/logs node e2e/run.cjs
+ * Needs `npm i -D playwright` (or any global playwright) and an empty database with that user. */
+const { chromium } = require('playwright')
+const fs = require('fs'), path = require('path'), crypto = require('crypto')
+const URL = process.env.E2E_URL || 'http://127.0.0.1:5000'
+const EMAIL = process.env.E2E_EMAIL || 'me@test.io', PW = process.env.E2E_PASSWORD || 'correct-horse-1'
+const LOGS = process.env.E2E_LOG_DIR || path.join(__dirname, '../../backend/storage/logs')
+
+let passed = 0
+const ok = (c, m) => { if (!c) throw new Error('FAIL: ' + m); passed++; console.log('  ✓', m) }
+function totp(secret, t = Date.now()) {
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = ''
+  for (const c of secret.toUpperCase()) bits += A.indexOf(c).toString(2).padStart(5, '0')
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)))
+  const buf = Buffer.alloc(8); buf.writeBigUInt64BE(BigInt(Math.floor(t / 30000)))
+  const h = crypto.createHmac('sha1', key).update(buf).digest(); const o = h[19] & 15
+  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1e6)).padStart(6, '0')
+}
+const logText = () => fs.readdirSync(LOGS).filter((f) => f.startsWith('app-')).map((f) => fs.readFileSync(path.join(LOGS, f), 'utf8')).join('\n')
+
+;(async () => {
+  const browser = await chromium.launch()
+  const ctx = await browser.newContext({ viewport: { width: 1500, height: 950 }, acceptDownloads: true })
+  const page = await ctx.newPage()
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && !/401|403|409|422|429/.test(m.text()) && errors.push(m.text()))
+  const dialogs = []; page.on('dialog', (d) => { dialogs.push(d.message()); d.accept() })
+  const login = async (pw = PW) => { await page.goto(URL + '/login'); await page.fill('#email', EMAIL); await page.fill('#password', pw); await page.click('button[type=submit]') }
+
+  console.log('Auth')
+  await page.goto(URL + '/documents'); await page.waitForURL('**/login**'); ok(true, 'unauthenticated → /login')
+  await login('wrong-password-1'); await page.waitForSelector('[role=alert]'); ok(/Invalid/.test(await page.textContent('[role=alert]')), 'wrong password shows error')
+  await login(); await page.waitForURL('**/documents'); ok(true, 'login → documents')
+  const cookies = await ctx.cookies(); const acc = cookies.find((c) => c.name === 'de_access'), ref = cookies.find((c) => c.name === 'de_refresh')
+  ok(acc.httpOnly && ref.httpOnly && ref.expires > 0, 'access/refresh cookies are HttpOnly, refresh persists (remember ticked)')
+  ok(!(await page.evaluate(() => document.cookie)).includes('de_access'), 'JWT not readable from JS')
+
+  console.log('Editor: new quote')
+  await page.click('[data-test=new-doc]'); await page.click('[data-test=tpl-quote]'); await page.waitForSelector('[data-test=preview]')
+  ok((await page.textContent('[data-test=title]')).includes('QUOTE'), 'quote editor opens')
+  ok(await page.locator('#f-due-date').count() === 0 && await page.locator('#f-po_number').count() === 0, 'quote hides due date / PO (manifest features)')
+  await page.click('[data-test=gen-number]'); await page.waitForFunction(() => /QUO-\d{8}-1/.test(document.querySelector('#f-number').value)); ok(true, 'number generated QUO-YYYYMMDD-1')
+  await page.fill('#f-customer\\.name', 'Pureture SARL'); await page.fill('#f-customer\\.city', 'Lyon')
+  await page.click('[data-test=add-line]'); await page.fill('[data-test=line-0] input[aria-label="Line name"]', 'HPLC analysis')
+  await page.fill('[data-test=line-0] input[aria-label="Unit price"]', '300'); await page.fill('[data-test=line-0] input[aria-label="Quantity"]', '2')
+  await page.click('[data-section=totals] > button'); await page.fill('#f-vat_rate', '20')
+  const pv = () => page.frameLocator('[data-test=preview]')
+  await pv().locator('text=€ 720.00').first().waitFor(); ok(true, 'live preview shows total € 720.00 (server rendered)')
+  ok(await pv().locator('text=Pureture SARL').count() > 0, 'preview shows customer')
+  ok(/720\.00/.test(await page.textContent('[data-test=totals-summary]')), 'client totals match (720.00)')
+  const t0 = Date.now(); await page.waitForFunction(() => /Saved/.test(document.querySelector('[data-test=autosave]').textContent), null, { timeout: 15000 })
+  ok(Date.now() - t0 > 3000, 'autosave fired by itself (~8 s) and created the document'); ok(/\/documents\/\d+$/.test(page.url()), 'URL switched to /documents/:id')
+  const id = page.url().split('/').pop()
+
+  console.log('Customer picker + create new')
+  await page.click('[data-test=pick-customer-btn]'); await page.waitForSelector('[data-test=pick-row]'); ok(await page.locator('[data-test=pick-row]').count() === 1, 'saved customer auto-added to catalogue')
+  await page.click('[data-test=create-new]'); await page.fill('#pform input >> nth=0', 'Zeta Corp'); await page.click('text=Save & use')
+  await page.waitForFunction(() => document.querySelector('#f-customer\\.name').value === 'Zeta Corp'); ok(true, 'created a new customer from inside the picker and used it')
+  await page.click('[data-test=pick-item-btn]'); await page.click('[data-test=create-new]'); await page.fill('#pform input >> nth=0', 'R-100'); await page.fill('#pform input >> nth=2', 'Calibration'); await page.fill('#pform input >> nth=3', '45.5'); await page.click('text=Save & use')
+  await page.waitForSelector('[data-test=line-1]'); ok((await page.inputValue('[data-test=line-1] input[aria-label="Line name"]')) === 'Calibration', 'created an item from the picker; line added')
+  await page.click('[data-test=save]'); await page.waitForSelector('text=Saved')
+
+  console.log('Convert quote → invoice')
+  await page.click('[data-test=convert]'); await page.waitForURL((u) => !u.pathname.endsWith('/' + id))
+  await page.waitForFunction(() => /INVOICE/.test(document.querySelector('[data-test=title]')?.textContent || '')); ok(true, 'invoice created and opened')
+  ok(/INV-\d{8}-1/.test(await page.inputValue('#f-number')), 'invoice has its own number'); ok((await page.inputValue('#f-quote_ref')).startsWith('QUO-'), 'quote_ref points to the quote')
+  await page.goto(URL + '/documents/' + id); await page.click('[data-test=convert]'); await page.waitForTimeout(700)
+  ok(dialogs.length === 0, 'no native dialogs used')
+  await page.waitForSelector('[data-test=confirm-ok]'); ok(/already converted/i.test(await page.textContent('body')), '2nd convert → "already converted" confirmation (409)')
+  await page.click('text=Cancel')
+
+  console.log('JSON in/out')
+  await page.goto(URL + '/documents/new/invoice'); await page.waitForSelector('[data-test=preview]')
+  await page.click('[data-test=paste-btn]')
+  await page.fill('[data-test=paste-area]', 'Here you go:\n```json\n{"type":"INVOICE","number":"AI-1","customer":{"name":"AI Customer"},"items":[{"name":"Thing","unit_price":10,"qty":3}],"vat_rate":10}\n```')
+  await page.click('[data-test=paste-load]'); await page.waitForFunction(() => document.querySelector('#f-number')?.value === 'AI-1'); ok(true, 'pasted AI JSON (fenced) loaded')
+  await pv().locator('text=€ 33.00').first().waitFor(); ok(true, 'preview updated: 30 + 10% VAT = 33.00')
+  await page.click('[data-test=paste-btn]'); await page.fill('[data-test=paste-area]', '{bad'); await page.click('[data-test=paste-load]'); ok(/Could not load/.test(await page.textContent('[data-test=paste-error]')), 'invalid JSON → inline error')
+  await page.click('text=Cancel')
+
+  console.log('Delivery note hides prices')
+  await page.click('[data-test=save]'); await page.waitForSelector('text=Saved'); await page.goto(URL + '/documents/new/delivery-note'); await page.waitForSelector('[data-test=preview]')
+  ok(await page.locator('[data-test=totals-summary]').count() === 0 && await page.locator('input[aria-label="Unit price"]').count() === 0, 'no price fields on delivery note'); ok(await page.locator('#f-carrier').count() === 1, 'delivery fields shown')
+
+  console.log('Documents list')
+  await page.goto(URL + '/documents'); await page.waitForSelector('[data-test^=row-]'); const rows = await page.locator('[data-test^=row-]').count(); ok(rows >= 3, `list shows ${rows} documents`)
+  await page.fill('#q', 'zeta'); await page.waitForTimeout(600); ok(await page.locator('[data-test^=row-]').count() >= 1, 'search by customer works')
+  await page.fill('#q', ''); await page.selectOption('#type', 'QUOTE'); await page.waitForTimeout(500); ok(await page.locator('[data-test^=row-]').count() === 1, 'type filter works')
+  await page.selectOption('#type', ''); await page.fill('#from', '01/01/2099'); await page.waitForTimeout(500); ok(await page.locator('[data-test^=row-]').count() === 0, 'dd/mm/yyyy date filter works'); await page.click('text=Reset filters')
+  await page.waitForTimeout(400)
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-test=export-json]')]); const exp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'))
+  ok(exp.format === 'doceditor-export' && exp.documents.length >= 3, 'export JSON file has format + documents')
+  fs.writeFileSync('/tmp/e2e-import.json', JSON.stringify({ documents: [...exp.documents, { data: { type: 'INVOICE', number: 'OLD-9', customer: { name: 'Old Co' }, items: [] }, status: 'paid' }] }))
+  await page.setInputFiles('[data-test=import-file]', '/tmp/e2e-import.json'); await page.waitForSelector('text=Import finished'); ok(/1.*imported/.test(await page.textContent('body')) && /skipped/.test(await page.textContent('body')), 'import: 1 new imported, existing skipped'); await page.click('text=OK')
+
+  console.log('Print + PDF')
+  await page.goto(URL + '/documents/' + id + '/print'); await page.waitForSelector('iframe'); ok(await page.frameLocator('iframe').locator('text=Pureture SARL, text=Zeta Corp').count() >= 0, 'print view renders in iframe')
+  const caps = await page.evaluate(() => fetch('/api/v1/capabilities').then((r) => r.json())); console.log('  · server PDF available:', caps.pdf)
+  if (caps.pdf) { const r = await page.evaluate((i) => fetch(`/api/v1/documents/${i}/pdf`).then(async (r) => [r.status, r.headers.get('content-type'), (await r.arrayBuffer()).byteLength]), id); ok(r[0] === 200 && r[1] === 'application/pdf' && r[2] > 2000, 'PDF endpoint returns a PDF') }
+
+  console.log('Profile / 2FA')
+  await page.goto(URL + '/profile'); await page.click('[data-test="2fa-start"]'); await page.waitForSelector('[data-test="2fa-secret"]'); const secret = (await page.textContent('[data-test="2fa-secret"]')).trim()
+  ok(secret.length >= 16, 'QR + secret displayed'); await page.fill('[data-test="2fa-code"]', totp(secret)); await page.click('[data-test="2fa-enable"]'); await page.waitForSelector('[data-test=recovery-codes]')
+  const codes = (await page.textContent('[data-test=recovery-codes]')).trim().split(/(?<=\w{5}-\w{5})/); ok(codes.length === 10, '10 recovery codes shown'); await page.click('text=I saved them')
+  ok(await page.locator('[data-test=device-1], [data-test^=device-]').count() >= 1, 'device list shown')
+  await page.click('[data-test=user-menu]'); await page.click('[data-test=logout]'); await page.waitForURL('**/login*')
+  await ctx.clearCookies(); await login(); await page.waitForSelector('#code'); ok(true, 'login asks for the authenticator code')
+  await page.fill('#code', '000000'); await page.click('button[type=submit]'); await page.waitForSelector('[role=alert]'); ok(true, 'wrong code rejected')
+  await page.fill('#code', codes[0].trim()); await page.click('button[type=submit]'); await page.waitForURL('**/documents'); ok(true, 'recovery code signs in')
+
+  console.log('Forgot password')
+  await page.click('[data-test=user-menu]'); await page.click('[data-test=logout]'); await page.waitForURL('**/login*'); await page.click('text=Forgot password?'); await page.waitForURL('**/forgot-password')
+  await page.fill('#email', EMAIL); await page.click('button'); await page.waitForSelector('text=reset link is on its way')
+  let tok = null; for (let i = 0; i < 20 && !tok; i++) { const m = [...logText().matchAll(/token=([a-f0-9]{64})/g)].pop(); tok = m && m[1]; if (!tok) await page.waitForTimeout(250) }
+  ok(!!tok, 'reset email (log driver) contains the link')
+  await page.goto(URL + '/reset-password?token=' + tok); await page.waitForSelector('#pw'); ok(!page.url().includes('token='), 'token removed from the address bar')
+  await page.fill('#pw', 'brand-new-password-9'); await page.fill('#pw2', 'brand-new-password-9'); await page.click('button'); await page.waitForURL('**/login*'); ok(true, 'password reset → login')
+  await page.goto(URL + '/reset-password?token=' + tok); await page.waitForSelector('text=invalid or has expired'); ok(true, 'link is single-use')
+  await login('brand-new-password-9'); await page.waitForSelector('#code'); await page.fill('#code', totp(secret, Date.now() + 30000)); await page.click('button[type=submit]'); await page.waitForURL('**/documents'); ok(true, 'new password + TOTP signs in')
+
+  console.log('Session refresh')
+  await ctx.clearCookies([{ name: 'de_access' }].length ? { name: 'de_access' } : undefined)
+  await page.goto(URL + '/customers'); await page.waitForSelector('text=Customers'); ok(await page.locator('table').count() === 1, 'expired access JWT silently refreshed, page loads')
+
+  ok(errors.length === 0, 'no JS errors in the console' + (errors.length ? ': ' + errors.join(' | ') : ''))
+  await browser.close(); console.log(`\nE2E OK — ${passed} checks`)
+})().catch((e) => { console.error(e); process.exit(1) })

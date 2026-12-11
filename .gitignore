@@ -1,0 +1,6 @@
+node_modules/
+__pycache__/
+*.pyc
+.env
+backend/storage/logs/*
+!backend/storage/logs/.gitkeep

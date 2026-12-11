@@ -1,0 +1,104 @@
+<div class="page">
+  <header class="doc-header">
+    <div class="company">
+      {% if logo %}<img class="logo" src="{{ logo }}" alt="Logo">{% endif %}
+      <h2>{{ d.issuer.name }}</h2>
+      {% if d.issuer.address %}<p>{{ d.issuer.address }}</p>{% endif %}
+      {% if d.issuer.city %}<p>{{ d.issuer.city }}</p>{% endif %}
+      {% if d.issuer.email %}<p>{{ d.issuer.email }}</p>{% endif %}
+      {% if d.issuer.legal %}<div class="company-legal">{{ d.issuer.legal|nl2br }}</div>{% endif %}
+    </div>
+    <div class="invoice-title">
+      <h1>{{ d.type }}</h1>
+      <table class="invoice-info"><tbody>
+        <tr><th>No.</th><th>Date</th></tr>
+        <tr><td>{{ d.number }}</td><td>{{ d.date }}</td></tr>
+      </tbody></table>
+      {% if extra_rows %}
+      <table class="invoice-info extra-info"><tbody>
+        {% for label, val in extra_rows %}<tr><td>{{ label }}</td><td>{{ val }}</td></tr>{% endfor %}
+      </tbody></table>
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="content">
+    <section class="bill-to">
+      <div class="section-title">{{ 'Deliver To' if f.show_delivery else 'Bill To' }}</div>
+      <div class="customer">
+        <strong>{{ d.customer.name }}</strong><br>
+        {% if d.customer.address %}{{ d.customer.address }}<br>{% endif %}
+        {% if d.customer.city %}{{ d.customer.city }}{% endif %}
+        {% if contact_line %}<div class="customer-contact">{{ contact_line }}</div>{% endif %}
+      </div>
+    </section>
+
+    {% if f.show_delivery %}
+    <section class="bill-to" style="margin-top:10px">
+      <div class="section-title">Delivery Details</div>
+      <table class="invoice-info extra-info" style="margin-top:6px"><tbody>
+        {% if d.carrier %}<tr><td style="width:120px">Carrier:</td><td>{{ d.carrier }}</td></tr>{% endif %}
+        {% if d.estimated_delivery %}<tr><td>Est. Delivery:</td><td>{{ d.estimated_delivery }}</td></tr>{% endif %}
+        {% if d.delivery_address %}<tr><td>Ship To:</td><td>{{ d.delivery_address|nl2br }}</td></tr>{% endif %}
+      </tbody></table>
+    </section>
+    {% endif %}
+
+    <table class="items">
+      <thead><tr>
+        <th>Name</th><th class="ref">Ref.</th><th class="qty">Qty</th>
+        {% if f.show_prices %}<th class="price">Unit Price ({{ sym }})</th><th class="amount">Amount ({{ sym }})</th>{% endif %}
+      </tr></thead>
+      <tbody>
+        {% for it in rows %}
+        <tr>
+          <td>{{ it.name }}{% if it.description %}<div class="item-desc">{{ it.description|nl2br }}</div>{% endif %}</td>
+          <td class="ref">{{ it.reference }}</td>
+          <td class="qty center">{{ it.qty }}</td>
+          {% if f.show_prices %}<td class="price center">{{ it.unit_disp }}</td><td class="amount right">{{ it.amount_disp }}</td>{% endif %}
+        </tr>
+        {% else %}
+        <tr><td colspan="{{ 5 if f.show_prices else 3 }}" style="color:#aaa;text-align:center;padding:14px">No items yet</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if f.show_totals %}
+    <div class="totals"><table><tbody>
+      <tr><td>Subtotal (excl. VAT)</td><td class="right">{{ t.subtotal|money(sym) }}</td></tr>
+      <tr><td>VAT{% if t.vat_rate > 0 %} ({{ t.vat_rate_label }}%){% endif %}</td><td class="right">{{ t.vat_amount|money(sym) }}</td></tr>
+      {% if d.show_amount_paid and t.amount_paid > 0 %}<tr><td>Amount Paid</td><td class="right">{{ t.amount_paid|money(sym) }}</td></tr>{% endif %}
+      <tr class="grand-total"><td>{{ d.balance_label or 'TOTAL DUE' }} ({{ d.currency or 'EUR' }})</td><td class="right">{{ t.balance|money(sym) }}</td></tr>
+    </tbody></table></div>
+    {% endif %}
+
+    <div class="spacer"></div>
+    {% if d.vat_mention %}<div class="vat-mention">{{ d.vat_mention|nl2br }}</div>{% endif %}
+    {% if d.notes %}<div class="notes-block"><strong>Notes</strong>{{ d.notes|nl2br }}</div>{% endif %}
+
+    {% if f.show_bank and bank_rows %}
+    <div class="bank-details">
+      <strong>{{ d.bank.label or 'Bank Details' }}</strong>
+      <table class="bank-info"><tbody>
+        {% for k, label, val in bank_rows %}<tr><td class="bank-label">{{ label }}:</td><td>{% if k == 'iban' %}<strong>{{ val }}</strong>{% else %}{{ val }}{% endif %}</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    {% endif %}
+
+    {% if d.terms %}<div class="terms-block"><strong>Terms &amp; Conditions</strong><div>{{ d.terms|nl2br }}</div></div>{% endif %}
+
+    {% if f.show_signature %}
+    <div class="signature-block" style="margin-top:24px;display:flex;gap:40px">
+      <div style="flex:1;border-top:1px solid #333;padding-top:6px;font-size:11px;color:#666">Dispatched by: {{ d.issuer.name }}</div>
+      <div style="flex:1;border-top:1px solid #333;padding-top:6px;font-size:11px;color:#666">
+        Received by: {{ d.received_by or '_______________________' }}<br>Date: _______________
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <footer class="doc-footer">
+    {% if d.footer_thanks %}<div class="thanks">{{ d.footer_thanks }}</div>{% endif %}
+    {% if d.footer_contact %}<div class="contact">{{ d.footer_contact|nl2br }}</div>{% endif %}
+  </footer>
+</div>

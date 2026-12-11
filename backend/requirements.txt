@@ -1,0 +1,12 @@
+Flask>=3.0,<4
+Flask-SQLAlchemy>=3.1
+SQLAlchemy>=2.0
+PyMySQL>=1.1
+PyJWT>=2.8
+PyNaCl>=1.5
+bcrypt>=4.1
+nh3>=0.2
+python-dotenv>=1.0
+# Optional (server-side PDF). Needs Pango/Cairo system libraries; skip on hosts that lack them.
+# WeasyPrint>=62
+pytest>=8

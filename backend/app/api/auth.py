@@ -78,9 +78,6 @@ def logout():
 @A.login_required
 def session_info():
     extra = {"device_id": g.device_id}
-    if current_app.config.get("DEMO_MODE"):
-        from .. import demo
-        extra["demo"] = demo.info()
     return _session_response(g.user, extra)
 
 

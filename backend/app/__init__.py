@@ -13,17 +13,9 @@ def create_app(overrides=None):
     app.config.from_object(Config)
     app.config.update(overrides or {})
     if not app.config["SECRET_KEY"]:
-        if app.config["APP_ENV"] == "production" and not app.config.get("TESTING") and not app.config.get("DEMO_MODE"):
+        if app.config["APP_ENV"] == "production" and not app.config.get("TESTING"):
             raise RuntimeError("SECRET_KEY is not set (see .env.example).")
         app.config["SECRET_KEY"] = "dev-only-insecure-key-0123456789abcdef"
-    if app.config.get("DEMO_MODE"):
-        if not app.config.get("APP_KEY"):        # the data is fictional, so a fixed public key is fine
-            import base64
-            app.config["APP_KEY"] = base64.b64encode(b"docedit-public-demo-key-32-bytes"[:32]).decode()
-        app.config["COOKIE_SECURE"] = "false"
-        if app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"):
-            os.makedirs(os.path.join(app.config["ROOT"], "storage"), exist_ok=True)
-            app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"connect_args": {"timeout": 20}}
     db.init_app(app)
 
     from .api import auth, documents, misc
@@ -68,10 +60,6 @@ def create_app(overrides=None):
             if path and os.path.isfile(full):
                 return send_from_directory(dist, path)
             return send_from_directory(dist, "index.html")
-
-    if app.config.get("DEMO_MODE"):
-        from . import demo
-        demo.init_app(app)
 
     from . import cli
     cli.register(app)

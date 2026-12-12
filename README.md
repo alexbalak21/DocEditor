@@ -8,8 +8,6 @@ frontend/  Vue 3 · Vite · Pinia · Vue Router · Tailwind · vitest · Playwri
 frontend/dist/  prebuilt SPA (Flask serves it, so shared hosting needs no Node)
 ```
 
-> **Portfolio demo:** run with `DEMO_MODE=1` for a no-login, fictional-data version — see [`DEMO.md`](DEMO.md).
-
 ## Feature parity checklist
 
 | Feature | Where |

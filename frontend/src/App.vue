@@ -6,7 +6,6 @@ import { api } from './api/client'
 import AppLayout from './components/AppLayout.vue'
 import ToastHost from './components/ToastHost.vue'
 import ConfirmHost from './components/ConfirmHost.vue'
-import DemoBadge from './components/DemoBadge.vue'
 
 const route = useRoute()
 const auth = useAuth()
@@ -20,7 +19,7 @@ onUnmounted(() => clearInterval(timer))
 </script>
 
 <template>
-  <ToastHost /><ConfirmHost /><DemoBadge />
+  <ToastHost /><ConfirmHost />
   <AppLayout v-if="layout === 'app' && auth.user"><router-view /></AppLayout>
   <router-view v-else />
 </template>

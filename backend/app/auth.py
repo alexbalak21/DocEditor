@@ -231,7 +231,7 @@ def keep_only(user_id: int, device_id: int, version: int):
 
 # ── request guard ────────────────────────────────────────────
 def _check_csrf():
-    if request.method in SAFE:
+    if request.method in SAFE or current_app.config.get("DEMO_MODE"):
         return
     c, h = request.cookies.get(CSRF), request.headers.get("X-CSRF-Token")
     if not c or not h or not hmac.compare_digest(c, h):
@@ -249,6 +249,12 @@ def csrf_protect(fn):
 def login_required(fn):
     @functools.wraps(fn)
     def w(*a, **k):
+        if current_app.config.get("DEMO_MODE"):      # demo: everybody is the demo user, no cookies involved
+            user = User.query.order_by(User.id).first()
+            if not user:
+                raise ApiError("Demo data is not seeded (run: flask seed-demo).", 503, "demo_not_seeded")
+            g.user, g.device_id = user, 0
+            return fn(*a, **k)
         tok = request.cookies.get(ACCESS)
         if not tok:
             raise ApiError("Not signed in.", 401, "token_expired" if request.cookies.get(REFRESH) else "unauthorized")

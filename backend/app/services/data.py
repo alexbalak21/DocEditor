@@ -160,7 +160,7 @@ def next_number(type_: str) -> dict:
             return _next_number(type_)
         except OperationalError as e:
             db.session.rollback()
-            if attempt == 5 or e.orig.args[0] not in (1213, 1205):
+            if attempt == 5 or not e.orig.args or e.orig.args[0] not in (1213, 1205, "database is locked"):
                 raise
             import time, random
             time.sleep(random.uniform(0.01, 0.05))
@@ -168,6 +168,15 @@ def next_number(type_: str) -> dict:
 
 def _next_number(type_: str) -> dict:
     prefix, key = tpl.prefix_for_type(type_), _date.today().strftime("%Y%m%d")
+    if db.engine.dialect.name == "sqlite":          # demo mode: SQLite serialises writers, so plain SQL is atomic
+        db.session.execute(text("INSERT OR IGNORE INTO document_numbers (prefix, date_key, counter) VALUES (:p, :d, 0)"),
+                           {"p": prefix, "d": key})
+        db.session.execute(text("UPDATE document_numbers SET counter = counter + 1 WHERE prefix = :p AND date_key = :d"),
+                           {"p": prefix, "d": key})
+        counter = int(db.session.execute(text("SELECT counter FROM document_numbers WHERE prefix = :p AND date_key = :d"),
+                                          {"p": prefix, "d": key}).scalar())
+        db.session.commit()
+        return {"number": f"{prefix}-{key}-{counter}", "prefix": prefix, "counter": counter}
     # NB: do not rely on INSERT..ON DUPLICATE + LAST_INSERT_ID(): on the INSERT path MySQL returns the row's
     # AUTO_INCREMENT id instead (the first number of a new day would be wrong). Seed the row, then bump atomically.
     db.session.execute(text("INSERT IGNORE INTO document_numbers (prefix, date_key, counter) VALUES (:p, :d, 0)"),
@@ -190,7 +199,7 @@ def peek_number(type_: str) -> dict:
 def default_document(type_="INVOICE") -> dict:
     type_ = _s(type_ or "INVOICE").upper()
     td = tpl.defaults_for_type(type_)
-    return {
+    doc = {
         "type": type_, "template_id": tpl.id_for_type(type_), "number": "", "date": _date.today().isoformat(),
         "due_date": "", "service_date_start": "", "service_date_end": "", "po_number": "", "quote_ref": "",
         "tracking": "", "delivery_address": "", "carrier": "", "estimated_delivery": "", "received_by": "",
@@ -210,6 +219,12 @@ def default_document(type_="INVOICE") -> dict:
         "footer_thanks": "Thank you for your business!",
         "footer_contact": "If you have any questions, please contact us.\n• lbalakireva@novocib.com",
     }
+    from flask import current_app
+    if current_app.config.get("DEMO_MODE"):
+        from .. import demo
+        doc["issuer"], doc["bank"] = demo.ISSUER, demo.BANK
+        doc["footer_contact"] = demo.FOOTER_CONTACT
+    return doc
 
 
 # ── customers (every text column encrypted) ──────────────────

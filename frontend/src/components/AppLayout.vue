@@ -27,13 +27,13 @@ async function logout() { await auth.logout(); router.replace('/login') }
         </button>
         <div v-if="menu" class="fixed inset-0 z-40" @click="menu = false" />
         <div v-if="menu" class="absolute right-3 top-[48px] z-50 w-52 rounded-lg border border-ui-border bg-white py-1 text-ui-text shadow-lg" @click="menu = false">
-          <router-link to="/profile" class="block px-4 py-2 hover:bg-ui-bg">Profile &amp; security</router-link>
+          <router-link v-if="!auth.demo" to="/profile" class="block px-4 py-2 hover:bg-ui-bg">Profile &amp; security</router-link>
           <router-link to="/settings" class="block px-4 py-2 hover:bg-ui-bg">Settings &amp; backup</router-link>
           <router-link to="/notes" class="block px-4 py-2 hover:bg-ui-bg">Notes</router-link>
           <router-link to="/logs" class="block px-4 py-2 hover:bg-ui-bg">Logs</router-link>
           <router-link to="/documentation" class="block px-4 py-2 hover:bg-ui-bg">Documentation</router-link>
-          <div class="my-1 border-t border-ui-border" />
-          <button class="block w-full px-4 py-2 text-left text-ui-danger hover:bg-ui-bg" data-test="logout" @click="logout">Sign out</button>
+          <div v-if="!auth.demo" class="my-1 border-t border-ui-border" />
+          <button v-if="!auth.demo" class="block w-full px-4 py-2 text-left text-ui-danger hover:bg-ui-bg" data-test="logout" @click="logout">Sign out</button>
         </div>
       </div>
     </header>

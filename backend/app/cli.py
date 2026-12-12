@@ -23,6 +23,15 @@ def register(app):
             raw.close()
         click.echo("Tables created.")
 
+    @app.cli.command("seed-demo")
+    def seed_demo():
+        """Wipe documents/customers/items/notes and load the fictional demo data (DEMO_MODE=1)."""
+        from . import demo
+        if not app.config.get("DEMO_MODE"):
+            raise click.ClickException("Set DEMO_MODE=1 first (this command deletes data).")
+        demo.seed()
+        click.echo("Demo data loaded.")
+
     @app.cli.command("generate-key")
     def generate_key():
         """Print a new APP_KEY."""

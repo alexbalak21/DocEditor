@@ -62,7 +62,8 @@ _ENV = None
 
 
 def _logo() -> str:
-    p = os.path.join(current_app.config["ROOT"], "storage", "logo.png")
+    p = os.path.join(current_app.config["ROOT"], "storage",
+                     "demo_logo.png" if current_app.config.get("DEMO_MODE") else "logo.png")
     if os.path.isfile(p):
         with open(p, "rb") as f:
             return "data:image/png;base64," + base64.b64encode(f.read()).decode()

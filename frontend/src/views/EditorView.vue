@@ -61,7 +61,14 @@ const refreshPreview = useDebounceFn(async () => {
   try { previewHtml.value = (await api.post('/render', { data: { ...doc } }, { signal: ctl.signal })).html; previewStale.value = false }
   catch (e) { if (e.name !== 'AbortError') previewStale.value = true }
 }, 300)
-function sizeFrame() { const b = frame.value?.contentDocument?.documentElement; if (b) frame.value.style.height = Math.max(b.scrollHeight, 1123) + 'px' }
+// A4 is 794 px wide: scale the page down to fit a narrow preview pane (never up) instead of scrolling sideways
+const panel = ref(null), scale = ref(1), frameH = ref(1123)
+const PAGE_W = 794
+function fit() { const w = panel.value?.clientWidth; if (w) scale.value = Math.min(1, (w - 32) / PAGE_W) }
+let ro
+onMounted(() => { fit(); if (window.ResizeObserver && panel.value) { ro = new ResizeObserver(fit); ro.observe(panel.value) } })
+onBeforeUnmount(() => ro?.disconnect())
+function sizeFrame() { const b = frame.value?.contentDocument?.documentElement; if (b) frameH.value = Math.max(b.scrollHeight, 1123) }
 
 // ── autosave (8 s after the last change) ──
 let timer = null
@@ -191,9 +198,11 @@ watch(() => route.params.id, (n, o) => { if (n && n !== o && Number(n) !== docId
           <span class="h-2 w-2 rounded-full" :class="saving ? 'bg-ui-warning' : dirty ? 'bg-ui-warning' : 'bg-ui-success'" />{{ autosaveLabel }}
         </div>
       </aside>
-      <main class="relative min-h-[60vh] min-w-0 flex-1 overflow-auto bg-[#ececec] p-4" data-test="preview-panel">
+      <main ref="panel" class="relative min-h-[60vh] min-w-0 flex-1 overflow-auto bg-[#ececec] p-4" data-test="preview-panel">
         <div v-if="previewStale" class="absolute right-4 top-2 rounded bg-white/90 px-2 py-0.5 text-xs text-ui-soft shadow">Updating…</div>
-        <iframe v-if="previewHtml" ref="frame" :srcdoc="previewHtml" sandbox="allow-same-origin" title="Preview" class="mx-auto block w-[210mm] min-w-[210mm] border-0 bg-white shadow-lg" data-test="preview" @load="sizeFrame" />
+        <div v-if="previewHtml" class="mx-auto" :style="{ width: PAGE_W * scale + 'px', height: frameH * scale + 'px' }">
+          <iframe ref="frame" :srcdoc="previewHtml" sandbox="allow-same-origin" title="Preview" class="block border-0 bg-white shadow-lg" :style="{ width: PAGE_W + 'px', height: frameH + 'px', transform: `scale(${scale})`, transformOrigin: 'top left' }" data-test="preview" @load="sizeFrame" />
+        </div>
       </main>
     </div>
 

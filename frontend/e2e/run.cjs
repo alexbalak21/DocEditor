@@ -67,7 +67,7 @@ const logText = () => fs.readdirSync(LOGS).filter((f) => f.startsWith('app-')).m
   await page.goto(URL + '/documents/' + id); await page.click('[data-test=convert]'); await page.waitForTimeout(700)
   ok(dialogs.length === 0, 'no native dialogs used')
   await page.waitForSelector('[data-test=confirm-ok]'); ok(/already converted/i.test(await page.textContent('body')), '2nd convert → "already converted" confirmation (409)')
-  await page.click('text=Cancel')
+  await page.locator('button:visible', { hasText: 'Cancel' }).first().click()
 
   console.log('JSON in/out')
   await page.goto(URL + '/documents/new/invoice'); await page.waitForSelector('[data-test=preview]')
@@ -76,7 +76,7 @@ const logText = () => fs.readdirSync(LOGS).filter((f) => f.startsWith('app-')).m
   await page.click('[data-test=paste-load]'); await page.waitForFunction(() => document.querySelector('#f-number')?.value === 'AI-1'); ok(true, 'pasted AI JSON (fenced) loaded')
   await pv().locator('text=€ 33.00').first().waitFor(); ok(true, 'preview updated: 30 + 10% VAT = 33.00')
   await page.click('[data-test=paste-btn]'); await page.fill('[data-test=paste-area]', '{bad'); await page.click('[data-test=paste-load]'); ok(/Could not load/.test(await page.textContent('[data-test=paste-error]')), 'invalid JSON → inline error')
-  await page.click('text=Cancel')
+  await page.locator('button:visible', { hasText: 'Cancel' }).first().click()
 
   console.log('Delivery note hides prices')
   await page.click('[data-test=save]'); await page.waitForSelector('text=Saved'); await page.goto(URL + '/documents/new/delivery-note'); await page.waitForSelector('[data-test=preview]')
@@ -86,7 +86,7 @@ const logText = () => fs.readdirSync(LOGS).filter((f) => f.startsWith('app-')).m
   await page.goto(URL + '/documents'); await page.waitForSelector('[data-test^=row-]'); const rows = await page.locator('[data-test^=row-]').count(); ok(rows >= 3, `list shows ${rows} documents`)
   await page.fill('#q', 'zeta'); await page.waitForTimeout(600); ok(await page.locator('[data-test^=row-]').count() >= 1, 'search by customer works')
   await page.fill('#q', ''); await page.selectOption('#type', 'QUOTE'); await page.waitForTimeout(500); ok(await page.locator('[data-test^=row-]').count() === 1, 'type filter works')
-  await page.selectOption('#type', ''); await page.fill('#from', '01/01/2099'); await page.waitForTimeout(500); ok(await page.locator('[data-test^=row-]').count() === 0, 'dd/mm/yyyy date filter works'); await page.click('text=Reset filters')
+  await page.selectOption('#type', ''); await page.fill('#from', '01/01/2099'); await page.waitForTimeout(500); ok(await page.locator('[data-test^=row-]').count() === 0, 'dd/mm/yyyy date filter works'); await page.click('text=Clear')
   await page.waitForTimeout(400)
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-test=export-json]')]); const exp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'))
   ok(exp.format === 'doceditor-export' && exp.documents.length >= 3, 'export JSON file has format + documents')

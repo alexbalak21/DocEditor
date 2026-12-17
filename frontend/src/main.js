@@ -4,7 +4,9 @@ import App from './App.vue'
 import router from './router'
 import { setUnauthorizedHandler } from './api/client'
 import { useAuth } from './stores/auth'
+import '@fortawesome/fontawesome-free/css/all.min.css'
 import './style.css'
+import './php-theme.css'
 
 const app = createApp(App)
 app.use(createPinia())

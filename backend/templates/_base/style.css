@@ -1,4 +1,5 @@
 /* ── Document / A4 invoice styles ── */
+*, *::before, *::after { box-sizing: border-box; }
 :root {
     --primary: #3771c8;
     --primary-light: #e8f0fc;

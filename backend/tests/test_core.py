@@ -442,3 +442,10 @@ def test_session_survives_2fa_enable(app, cl):
     _enable_2fa(cl)
     assert cl.get("/documents").status_code == 200
     assert cl.get("/profile").status_code == 200
+
+
+def test_render_page_includes_base_stylesheet(app):
+    from app.services import rendering as R
+    with app.app_context():
+        html = R.render_page({"type": "INVOICE", "items": []})
+    assert ".page" in html and "doc-header" in html and "--primary" in html

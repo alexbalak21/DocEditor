@@ -87,7 +87,8 @@ def prefix_for_type(t: str) -> str:
 
 
 def read_text(tid: str, name: str, fallback_base=True):
-    for folder in (sanitise_id(tid), "_base") if fallback_base else (sanitise_id(tid),):
+    folder_id = "_base" if tid == "_base" else sanitise_id(tid)     # sanitise_id() would strip the underscore
+    for folder in (folder_id, "_base") if fallback_base else (folder_id,):
         p = os.path.join(_dir(), folder, name)
         if os.path.isfile(p):
             with open(p, encoding="utf-8") as f:

@@ -73,7 +73,7 @@ Other: `GET|POST /notes`, `DELETE /notes/:id`, `GET /logs`, `GET /logs/download`
 
 ## Tests
 ```bash
-cd backend && pytest                       # 39 tests, needs a MySQL/MariaDB test DB (see tests/conftest.py)
+cd backend && pytest                       # 40 tests, needs a MySQL/MariaDB test DB (see tests/conftest.py)
 cd frontend && npm test                    # vitest: calculators, money, dates, JSON helpers
 npm run e2e                                # real Chromium: login, editor, pickers, convert, JSON, 2FA, reset…
 ```

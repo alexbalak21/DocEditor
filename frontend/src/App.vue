@@ -6,6 +6,8 @@ import { api } from './api/client'
 import AppLayout from './components/AppLayout.vue'
 import ToastHost from './components/ToastHost.vue'
 import ConfirmHost from './components/ConfirmHost.vue'
+import NotePanel from './components/NotePanel.vue'
+import TemplateChooser from './components/TemplateChooser.vue'
 
 const route = useRoute()
 const auth = useAuth()
@@ -19,7 +21,7 @@ onUnmounted(() => clearInterval(timer))
 </script>
 
 <template>
-  <ToastHost /><ConfirmHost />
+  <ToastHost /><ConfirmHost /><NotePanel v-if="auth.user" /><TemplateChooser v-if="auth.user" />
   <AppLayout v-if="layout === 'app' && auth.user"><router-view /></AppLayout>
   <router-view v-else />
 </template>

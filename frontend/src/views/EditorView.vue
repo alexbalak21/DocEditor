@@ -1,4 +1,5 @@
 <script setup>
+import UserMenu from '../components/UserMenu.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useDebounceFn } from '@vueuse/core'
@@ -61,7 +62,14 @@ const refreshPreview = useDebounceFn(async () => {
   try { previewHtml.value = (await api.post('/render', { data: { ...doc } }, { signal: ctl.signal })).html; previewStale.value = false }
   catch (e) { if (e.name !== 'AbortError') previewStale.value = true }
 }, 300)
-function sizeFrame() { const b = frame.value?.contentDocument?.documentElement; if (b) frame.value.style.height = Math.max(b.scrollHeight, 1123) + 'px' }
+// A4 is 794 px wide: scale the page down to fit a narrow preview pane (never up) instead of scrolling sideways
+const panel = ref(null), scale = ref(1), frameH = ref(1123)
+const PAGE_W = 794
+function fit() { const w = panel.value?.clientWidth; if (w) scale.value = Math.min(1, (w - 32) / PAGE_W) }
+let ro
+onMounted(() => { fit(); if (window.ResizeObserver && panel.value) { ro = new ResizeObserver(fit); ro.observe(panel.value) } })
+onBeforeUnmount(() => ro?.disconnect())
+function sizeFrame() { const b = frame.value?.contentDocument?.documentElement; if (b) frameH.value = Math.max(b.scrollHeight, 1123) }
 
 // ── autosave (8 s after the last change) ──
 let timer = null
@@ -161,24 +169,33 @@ watch(() => route.params.id, (n, o) => { if (n && n !== o && Number(n) !== docId
 
 <template>
   <div class="flex h-full flex-col">
-    <header class="flex min-h-[52px] shrink-0 flex-wrap items-center gap-2 bg-ui-primary px-3 py-1.5 text-white">
-      <router-link to="/documents" class="btn btn-ghost btn-sm" data-test="back">← Documents</router-link>
-      <div class="mx-1 truncate text-[14px] font-bold" data-test="title">{{ sectionTitle }}</div>
-      <select v-if="template" v-model="status" class="!w-auto !border-white/30 !bg-white/15 !py-1 text-xs font-semibold !text-white" aria-label="Status" data-test="status">
-        <option v-for="s in template.statuses" :key="s" :value="s" class="text-black">{{ s }}</option>
+    <header class="topbar">
+      <router-link to="/documents" class="topbar-brand">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="2" width="14" height="16" rx="2" fill="rgba(255,255,255,0.25)" stroke="white" stroke-width="1.5"/><line x1="6" y1="7" x2="14" y2="7" stroke="white" stroke-width="1.2"/><line x1="6" y1="10" x2="14" y2="10" stroke="white" stroke-width="1.2"/><line x1="6" y1="13" x2="11" y2="13" stroke="white" stroke-width="1.2"/></svg>
+        DocEditor
+      </router-link>
+      <span class="topbar-doc-type" data-test="title">{{ sectionTitle }}</span>
+      <select v-if="template" v-model="status" class="topbar-select" aria-label="Status" data-test="status">
+        <option v-for="s in template.statuses" :key="s" :value="s">{{ s }}</option>
       </select>
-      <div class="ml-auto flex flex-wrap items-center gap-1.5">
-        <button class="btn btn-ghost btn-sm" @click="modelJson">Model JSON</button>
-        <button class="btn btn-ghost btn-sm" @click="fileEl.click()">Import JSON</button>
+      <nav class="topbar-nav compact" style="margin-left:12px">
+        <router-link to="/documents" data-test="back"><i class="fa-solid fa-arrow-left" /> <span>History</span></router-link>
+        <router-link to="/customers"><i class="fa-solid fa-users" /> <span>Customers</span></router-link>
+        <router-link to="/items"><i class="fa-solid fa-boxes-stacked" /> <span>Items</span></router-link>
+      </nav>
+      <div class="topbar-actions">
+        <button v-if="doc.type === 'QUOTE'" class="btn btn-ghost btn-sm" data-test="convert" title="Create an invoice from this quote (customer, items and PO are copied)" @click="convert(false)"><i class="fa-solid fa-file-invoice-dollar" /> <span>Convert to Invoice</span></button>
+        <button class="btn btn-ghost btn-sm" title="Download annotated JSON template for AI" @click="modelJson"><i class="fa-solid fa-cube" /> <span>Model JSON</span></button>
+        <button class="btn btn-ghost btn-sm" title="Download current document as JSON" @click="exportJson"><i class="fa-solid fa-download" /> <span>Export JSON</span></button>
+        <button class="btn btn-ghost btn-sm" title="Import JSON into editor" @click="fileEl.click()"><i class="fa-solid fa-upload" /> <span>Import JSON</span></button>
         <input ref="fileEl" type="file" accept=".json,application/json" class="hidden" data-test="import-file" @change="onFile" />
-        <button class="btn btn-ghost btn-sm" data-test="paste-btn" @click="pasteOpen = true; pasteErr = ''">Paste JSON</button>
-        <button class="btn btn-ghost btn-sm" @click="exportJson">Export JSON</button>
-        <button class="btn btn-ghost btn-sm" data-test="print" @click="print">Print</button>
-        <button v-if="auth.capabilities.pdf" class="btn btn-ghost btn-sm" @click="pdf">PDF</button>
-        <button v-if="auth.capabilities.pdf" class="btn btn-ghost btn-sm" data-test="email-btn" @click="openEmail">Email PDF</button>
-        <button v-if="doc.type === 'QUOTE'" class="btn btn-ghost btn-sm" data-test="convert" @click="convert(false)">→ Invoice</button>
-        <button class="btn bg-white text-ui-primary hover:bg-gray-100" data-test="save" :disabled="saving" @click="save()">{{ saving ? 'Saving…' : 'Save' }}</button>
+        <button class="btn btn-ghost btn-sm" data-test="paste-btn" title="Paste JSON text generated by an AI" @click="pasteOpen = true; pasteErr = ''"><i class="fa-solid fa-paste" /> <span>Paste JSON</span></button>
+        <button class="btn btn-ghost btn-sm" data-test="print" @click="print"><i class="fa-solid fa-print" /> <span>Print</span></button>
+        <button v-if="auth.capabilities.pdf" class="btn btn-ghost btn-sm" @click="pdf"><i class="fa-solid fa-file-pdf" /> <span>PDF</span></button>
+        <button v-if="auth.capabilities.pdf" class="btn btn-ghost btn-sm" data-test="email-btn" @click="openEmail"><i class="fa-solid fa-envelope" /> <span>Email PDF</span></button>
+        <button class="btn btn-primary btn-sm" data-test="save" :disabled="saving" @click="save()"><i class="fa-solid fa-floppy-disk" /> <span>{{ saving ? 'Saving…' : 'Save' }}</span></button>
       </div>
+      <UserMenu compact />
     </header>
 
     <p v-if="loadError" class="m-6 rounded bg-red-50 p-4 text-ui-danger">{{ loadError }}</p>
@@ -191,9 +208,11 @@ watch(() => route.params.id, (n, o) => { if (n && n !== o && Number(n) !== docId
           <span class="h-2 w-2 rounded-full" :class="saving ? 'bg-ui-warning' : dirty ? 'bg-ui-warning' : 'bg-ui-success'" />{{ autosaveLabel }}
         </div>
       </aside>
-      <main class="relative min-h-[60vh] min-w-0 flex-1 overflow-auto bg-[#ececec] p-4" data-test="preview-panel">
+      <main ref="panel" class="relative min-h-[60vh] min-w-0 flex-1 overflow-auto bg-[#ececec] p-4" data-test="preview-panel">
         <div v-if="previewStale" class="absolute right-4 top-2 rounded bg-white/90 px-2 py-0.5 text-xs text-ui-soft shadow">Updating…</div>
-        <iframe v-if="previewHtml" ref="frame" :srcdoc="previewHtml" sandbox="allow-same-origin" title="Preview" class="mx-auto block w-[210mm] min-w-[210mm] border-0 bg-white shadow-lg" data-test="preview" @load="sizeFrame" />
+        <div v-if="previewHtml" class="mx-auto" :style="{ width: PAGE_W * scale + 'px', height: frameH * scale + 'px' }">
+          <iframe ref="frame" :srcdoc="previewHtml" sandbox="allow-same-origin" title="Preview" class="block border-0 bg-white shadow-lg" :style="{ width: PAGE_W + 'px', height: frameH + 'px', transform: `scale(${scale})`, transformOrigin: 'top left' }" data-test="preview" @load="sizeFrame" />
+        </div>
       </main>
     </div>
 

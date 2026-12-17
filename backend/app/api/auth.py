@@ -1,4 +1,4 @@
-from flask import Blueprint, g, jsonify, request
+from flask import current_app, Blueprint, g, jsonify, request
 
 from .. import auth as A, crypto, totp, util
 from ..extensions import db
@@ -77,7 +77,8 @@ def logout():
 @bp.get("/auth/session")
 @A.login_required
 def session_info():
-    return _session_response(g.user, {"device_id": g.device_id})
+    extra = {"device_id": g.device_id}
+    return _session_response(g.user, extra)
 
 
 @bp.post("/auth/forgot")

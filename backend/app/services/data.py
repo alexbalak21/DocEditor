@@ -190,7 +190,7 @@ def peek_number(type_: str) -> dict:
 def default_document(type_="INVOICE") -> dict:
     type_ = _s(type_ or "INVOICE").upper()
     td = tpl.defaults_for_type(type_)
-    return {
+    doc = {
         "type": type_, "template_id": tpl.id_for_type(type_), "number": "", "date": _date.today().isoformat(),
         "due_date": "", "service_date_start": "", "service_date_end": "", "po_number": "", "quote_ref": "",
         "tracking": "", "delivery_address": "", "carrier": "", "estimated_delivery": "", "received_by": "",
@@ -210,6 +210,7 @@ def default_document(type_="INVOICE") -> dict:
         "footer_thanks": "Thank you for your business!",
         "footer_contact": "If you have any questions, please contact us.\n• lbalakireva@novocib.com",
     }
+    return doc
 
 
 # ── customers (every text column encrypted) ──────────────────

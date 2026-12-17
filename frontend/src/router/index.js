@@ -7,7 +7,7 @@ const routes = [
   { path: '/reset-password', name: 'reset', component: () => import('../views/ResetView.vue'), meta: { public: true, layout: 'bare' } },
   { path: '/', redirect: '/documents' },
   { path: '/documents', name: 'documents', component: () => import('../views/DocumentsView.vue') },
-  { path: '/documents/new', name: 'new', component: () => import('../views/NewDocumentView.vue') },
+  { path: '/documents/new', name: 'new', redirect: '/documents?new=1' },
   { path: '/documents/new/:template', name: 'editor-new', component: () => import('../views/EditorView.vue'), meta: { layout: 'editor' } },
   { path: '/documents/:id(\\d+)', name: 'editor', component: () => import('../views/EditorView.vue'), meta: { layout: 'editor' } },
   { path: '/documents/:id(\\d+)/print', name: 'print', component: () => import('../views/PrintView.vue'), meta: { layout: 'bare' } },

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 
 let n = 0
 export const useUi = defineStore('ui', {
-  state: () => ({ toasts: [], confirmState: null }),
+  state: () => ({ toasts: [], confirmState: null, noteOpen: false, chooserOpen: false }),
   actions: {
     toast(message, type = '') {
       const id = ++n

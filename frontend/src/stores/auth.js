@@ -2,13 +2,12 @@ import { defineStore } from 'pinia'
 import { api } from '../api/client'
 
 export const useAuth = defineStore('auth', {
-  state: () => ({ user: null, demo: null, ready: false, loggingOut: false, capabilities: { pdf: false } }),
+  state: () => ({ user: null, ready: false, loggingOut: false, capabilities: { pdf: false } }),
   actions: {
     async load() {
       try {
         const r = await api.get('/auth/session', { public: true })
         this.user = r.user
-        this.demo = r.demo || null
         this.loadCapabilities()
       } catch { this.user = null }
       this.ready = true

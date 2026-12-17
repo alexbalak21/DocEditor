@@ -1,19 +1,22 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useDebounceFn } from '@vueuse/core'
 import { api } from '../api/client'
 import { useUi } from '../stores/ui'
 import { displayToIso, isoToDisplay, presetRange } from '../utils/dates'
 import BulkIO from '../components/BulkIO.vue'
 
-const ui = useUi(), router = useRouter()
+const ui = useUi(), router = useRouter(), route = useRoute()
 const KEY = 'doceditor.filters'
 const saved = (() => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {} } catch { return {} } })()
 const f = reactive({ q: '', type: '', status: '', from: '', to: '', ...saved })   // from/to are dd/mm/yyyy text
 const docs = ref([]), loading = ref(true)
 const types = ['INVOICE', 'QUOTE', 'PROFORMA', 'CREDIT NOTE', 'DELIVERY NOTE']
-const presets = [['today', 'Today'], ['month', 'This month'], ['last-month', 'Last month'], ['quarter', 'This quarter'], ['year', 'This year'], ['all', 'All']]
+const presets = [['month', 'This month'], ['last-month', 'Last month'], ['year', 'This year']]
+const hasFilter = computed(() => !!(f.q || f.type || f.status || f.from || f.to))
+const typeClass = (t) => ({ INVOICE: 'type-invoice', QUOTE: 'type-quote', 'CREDIT NOTE': 'type-credit', 'DELIVERY NOTE': 'type-delivery', PROFORMA: 'type-proforma' }[t] || 'type-other')
+const fmtUpdated = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s || ''); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : isoToDisplay(s) }
 const fromIso = computed(() => displayToIso(f.from)), toIso = computed(() => displayToIso(f.to))
 const badDate = computed(() => (f.from && !fromIso.value) || (f.to && !toIso.value))
 
@@ -26,7 +29,7 @@ async function load() {
 }
 watch(() => [f.type, f.status, f.from, f.to], load)
 watch(() => f.q, useDebounceFn(load, 250))
-onMounted(load)
+onMounted(() => { load(); if (route.query.new) { ui.chooserOpen = true; router.replace('/documents') } })
 
 function preset(name) { const [a, b] = presetRange(name); f.from = isoToDisplay(a); f.to = isoToDisplay(b) }
 function reset() { Object.assign(f, { q: '', type: '', status: '', from: '', to: '' }) }
@@ -46,50 +49,49 @@ async function convert(d, force = false) {
 </script>
 
 <template>
-  <div class="mx-auto max-w-6xl">
-    <div class="mb-4 flex flex-wrap items-center gap-3">
-      <h1 class="text-xl font-bold">Documents</h1>
-      <div class="ml-auto flex flex-wrap gap-2"><BulkIO entity="documents" @imported="load" /><router-link to="/documents/new" class="btn btn-primary" data-test="new-doc">+ New document</router-link></div>
+  <div class="history-layout">
+    <div class="history-topbar">
+      <h1>Documents</h1>
+      <div style="display:flex;gap:8px"><BulkIO entity="documents" @imported="load" /><button class="btn btn-primary btn-sm" data-test="new-doc" @click="ui.chooserOpen = true"><i class="fa-solid fa-plus" /> New Document</button></div>
     </div>
 
-    <div class="card mb-4 p-3">
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <div class="lg:col-span-2"><label for="q">Search number / customer</label><input id="q" v-model="f.q" placeholder="INV-2026… or customer" /></div>
-        <div><label for="type">Type</label><select id="type" v-model="f.type"><option value="">All types</option><option v-for="t in types" :key="t">{{ t }}</option></select></div>
-        <div><label for="status">Status</label><select id="status" v-model="f.status"><option value="">All statuses</option><option>draft</option><option>final</option><option>paid</option></select></div>
-        <div class="flex gap-2">
-          <div><label for="from">From</label><input id="from" v-model="f.from" placeholder="dd/mm/yyyy" :class="f.from && !fromIso && 'border-ui-danger'" inputmode="numeric" /></div>
-          <div><label for="to">To</label><input id="to" v-model="f.to" placeholder="dd/mm/yyyy" :class="f.to && !toIso && 'border-ui-danger'" inputmode="numeric" /></div>
-        </div>
-      </div>
-      <div class="mt-2 flex flex-wrap items-center gap-1.5">
-        <button v-for="[k, l] in presets" :key="k" class="btn btn-secondary btn-sm" @click="preset(k)">{{ l }}</button>
-        <button class="btn btn-secondary btn-sm ml-auto" @click="reset">Reset filters</button>
-      </div>
-      <p v-if="badDate" class="mt-1 text-xs text-ui-danger">Use the format dd/mm/yyyy.</p>
+    <div class="filter-bar">
+      <input id="q" v-model="f.q" type="search" class="f-search" placeholder="Search number or client…" autocomplete="off" aria-label="Search" />
+      <select id="type" v-model="f.type" aria-label="Type"><option value="">All types</option><option v-for="t in types" :key="t">{{ t }}</option></select>
+      <select id="status" v-model="f.status" aria-label="Status"><option value="">All statuses</option><option value="draft">Draft</option><option value="final">Final</option><option value="paid">Paid</option></select>
+      <span class="f-dates">
+        <label>Date from <input id="from" v-model="f.from" class="f-date" :class="{ bad: f.from && !fromIso }" placeholder="dd/mm/yyyy" inputmode="numeric" maxlength="10" autocomplete="off" /></label>
+        <label>to <input id="to" v-model="f.to" class="f-date" :class="{ bad: f.to && !toIso }" placeholder="dd/mm/yyyy" inputmode="numeric" maxlength="10" autocomplete="off" /></label>
+      </span>
+      <span class="f-presets"><button v-for="[k, l] in presets" :key="k" type="button" @click="preset(k)">{{ l }}</button></span>
+      <button type="button" class="f-clear" title="Reset all filters" @click="reset">✕ Clear</button>
+      <span class="f-count">{{ docs.length }} document{{ docs.length === 1 ? '' : 's' }}</span>
     </div>
+    <p v-if="badDate" class="mb-2 text-xs text-ui-danger">Use the format dd/mm/yyyy.</p>
 
-    <div class="card overflow-x-auto">
-      <table class="w-full text-[13px]">
-        <thead><tr><th class="th">Type</th><th class="th">Number</th><th class="th">Customer</th><th class="th">Date</th><th class="th">Status</th><th class="th w-64" /></tr></thead>
-        <tbody>
-          <tr v-for="d in docs" :key="d.id" class="hover:bg-ui-bg/60" :data-test="`row-${d.id}`">
-            <td class="td text-xs font-semibold text-ui-soft">{{ d.type }}</td>
-            <td class="td"><router-link :to="`/documents/${d.id}`" class="font-semibold text-ui-primary hover:underline">{{ d.number || `(no number #${d.id})` }}</router-link></td>
-            <td class="td">{{ d.customer }}</td>
-            <td class="td whitespace-nowrap">{{ isoToDisplay(d.date) }}</td>
-            <td class="td"><span class="badge" :class="`badge-${d.status}`">{{ d.status }}</span></td>
-            <td class="td whitespace-nowrap text-right">
-              <router-link :to="`/documents/${d.id}`" class="btn btn-secondary btn-sm">Open</router-link>
-              <button class="btn btn-secondary btn-sm" @click="duplicate(d)">Copy</button>
-              <button v-if="d.type === 'QUOTE'" class="btn btn-secondary btn-sm" data-test="convert" @click="convert(d)">→ Invoice</button>
-              <button class="btn btn-secondary btn-sm text-ui-danger" @click="remove(d)">Delete</button>
-            </td>
-          </tr>
-          <tr v-if="!loading && !docs.length"><td colspan="6" class="td py-10 text-center text-ui-muted">No documents match.</td></tr>
-        </tbody>
-      </table>
+    <div v-if="!loading && !docs.length" class="empty-state">
+      <template v-if="hasFilter"><div class="empty-icon">🔍</div><h2>No document matches</h2><p>Try other filters, or press “Clear”.</p></template>
+      <template v-else><div class="empty-icon">📄</div><h2>No documents yet</h2><p>Create your first invoice or quote above.</p></template>
     </div>
-    <p class="hint mt-2">{{ docs.length }} document{{ docs.length === 1 ? '' : 's' }}</p>
+    <table v-else class="doc-table">
+      <thead><tr><th>Type</th><th>Number</th><th>Client</th><th>Date</th><th>Status</th><th>Updated</th><th style="text-align:right">Actions</th></tr></thead>
+      <tbody>
+        <tr v-for="d in docs" :key="d.id" :data-test="`row-${d.id}`">
+          <td><span class="type-badge" :class="typeClass(d.type)">{{ d.type }}</span></td>
+          <td style="font-weight:600"><router-link :to="`/documents/${d.id}`">{{ d.number || `(no number #${d.id})` }}</router-link></td>
+          <td>{{ d.customer || '—' }}</td>
+          <td class="whitespace-nowrap">{{ isoToDisplay(d.date) }}</td>
+          <td><span class="badge" :class="`badge-${d.status}`">{{ d.status }}</span></td>
+          <td style="color:#9098a8;font-size:12px" class="whitespace-nowrap">{{ fmtUpdated(d.updated_at) }}</td>
+          <td><div class="action-btns">
+            <router-link :to="`/documents/${d.id}`" class="btn btn-secondary btn-sm">Edit</router-link>
+            <router-link :to="`/documents/${d.id}/print`" target="_blank" class="btn btn-secondary btn-sm">Print</router-link>
+            <button class="btn btn-secondary btn-sm" @click="duplicate(d)">Copy</button>
+            <button v-if="d.type === 'QUOTE'" class="btn btn-primary btn-sm" title="Create an invoice from this quote" data-test="convert" @click="convert(d)">→ Invoice</button>
+            <button class="btn btn-danger btn-sm" @click="remove(d)">Del</button>
+          </div></td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 </template>

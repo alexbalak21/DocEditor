@@ -1,6 +1,7 @@
 """Server-side rendering of a document to HTML (live preview, print view, PDF)."""
 import base64
 import os
+import time
 from decimal import ROUND_HALF_UP, Decimal
 
 from flask import current_app
@@ -143,22 +144,68 @@ def render_page(doc: dict, *, preview_bg=True) -> str:
     """Full HTML document (preview iframe srcdoc, print view and PDF source)."""
     d = normalise(doc)
     title = escape(f"{d['type']} {d.get('number', '')}".strip())
-    bg = "body{background:#ececec;margin:0}.page{margin:24px auto}@media print{body{background:#fff}.page{margin:0;box-shadow:none}}" if preview_bg else "body{margin:0}.page{box-shadow:none}"
+    bg = "body{background:#ececec;margin:0}.page{margin:24px auto}@media print{body{background:#fff}.page{margin:0;box-shadow:none}}" if preview_bg else "body{margin:0}.page{box-shadow:none;padding:0;width:194mm;min-height:281mm}@page{size:A4;margin:8mm}"
     return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{title}</title>'
             f"<style>{css_for(d['type'])}\n{bg}</style></head><body>{render_body(d)}</body></html>")
+
+
+# ── PDF (headless Chromium via Playwright) ──────────────────
+_PDF_TTL = 60          # seconds to remember the "is Chromium usable?" probe
+_pdf_probe = {"at": None, "ok": False}
+_PDF_TIMEOUT_MS = 30_000
+
+
+def _chromium_ready() -> bool:
+    """True if Playwright is importable AND its Chromium build is installed."""
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            return os.path.exists(p.chromium.executable_path)
+    except Exception:
+        return False
 
 
 def pdf_available() -> bool:
     mode = str(current_app.config.get("PDF_ENABLED", "auto")).lower()
     if mode in ("false", "0"):
         return False
-    try:
-        import weasyprint  # noqa: F401
-        return True
-    except Exception:
-        return False
+    # Starting the Playwright driver is not free and this is called on every
+    # session/capabilities request, so remember the answer briefly.
+    now = time.monotonic()
+    if _pdf_probe["at"] is None or now - _pdf_probe["at"] > _PDF_TTL:
+        _pdf_probe.update(at=now, ok=_chromium_ready())
+    return _pdf_probe["ok"]
+
+
+def _block_network(route):
+    """The page is fully self-contained (inline CSS, base64 logo). Refuse every
+    other request so document content can never make the server fetch URLs."""
+    if route.request.url.startswith(("data:", "about:", "blob:")):
+        route.continue_()
+    else:
+        route.abort()
 
 
 def render_pdf(doc: dict) -> bytes:
-    import weasyprint
-    return weasyprint.HTML(string=render_page(doc, preview_bg=False)).write_pdf()
+    """Render a document to PDF bytes with headless Chromium."""
+    from playwright.sync_api import sync_playwright
+    html = render_page(doc, preview_bg=False)
+    args = ["--no-sandbox"] if current_app.config.get("PDF_NO_SANDBOX") else []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=args)
+        try:
+            page = browser.new_page()
+            page.set_default_timeout(_PDF_TIMEOUT_MS)
+            page.route("**/*", _block_network)
+            # Inline HTML: the CSS is embedded and the logo is a data: URI, so
+            # "load" is enough (no network to wait for).
+            page.set_content(html, wait_until="load")
+            page.evaluate("document.fonts.ready")
+            return page.pdf(
+                format="A4",
+                prefer_css_page_size=True,   # honour the @page rule injected by render_page(preview_bg=False)
+                print_background=True,       # table headers, notes block, etc.
+                margin={"top": "8mm", "bottom": "8mm", "left": "8mm", "right": "8mm"},  # same 8mm as .page padding, but on every page
+            )
+        finally:
+            browser.close()

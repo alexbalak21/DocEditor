@@ -7,6 +7,7 @@ PyNaCl>=1.5
 bcrypt>=4.1
 nh3>=0.2
 python-dotenv>=1.0
-# Optional (server-side PDF). Needs Pango/Cairo system libraries; skip on hosts that lack them.
-# WeasyPrint>=62
+# Server-side PDF (headless Chromium). After installing run once:  playwright install chromium
+# (on a bare Linux server use:  playwright install --with-deps chromium)
+playwright>=1.45
 pytest>=8

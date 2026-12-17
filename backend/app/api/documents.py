@@ -148,7 +148,7 @@ def render_doc(did):
 
 def _pdf_for(did):
     if not R.pdf_available():
-        raise ApiError("PDF generation is not available on this server (WeasyPrint missing). Use the browser's Print → Save as PDF.",
+        raise ApiError("PDF generation is not available on this server (Playwright/Chromium missing). Use the browser's Print → Save as PDF.",
                        501, "pdf_unavailable")
     row = D.get_document(did)
     return row, R.render_pdf(D.doc_data(row))

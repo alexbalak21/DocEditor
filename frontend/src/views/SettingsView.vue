@@ -29,6 +29,6 @@ async function doImport() { try { result.value = await api.post('/settings/impor
       <div v-if="parsed" class="mt-3 flex items-end gap-2"><div v-if="parsed.format === 'doceditor-encrypted'"><label>Passphrase</label><input v-model="importPass" type="password" /></div><button class="btn btn-primary" data-test="do-import" @click="doImport">Import</button></div>
       <p v-if="result" class="mt-3 rounded bg-green-50 p-3 text-ui-success" data-test="import-summary">{{ result.summary }}</p>
     </section>
-    <section class="card p-5"><h2 class="mb-1 font-bold">Server PDF</h2><p class="text-ui-soft">{{ auth.capabilities.pdf ? 'Available: PDF download and “Email PDF” are enabled in the editor.' : 'Not available on this server (WeasyPrint is not installed). Use Print → Save as PDF in your browser.' }}</p></section>
+    <section class="card p-5"><h2 class="mb-1 font-bold">Server PDF</h2><p class="text-ui-soft">{{ auth.capabilities.pdf ? 'Available: PDF download and “Email PDF” are enabled in the editor.' : 'Not available on this server (Playwright/Chromium is not installed). Use Print → Save as PDF in your browser.' }}</p></section>
   </div>
 </template>

@@ -106,3 +106,10 @@
 }
 
 @page { size: A4; margin: 0; }
+
+/* Chromium print fidelity: keep table shading, repeat headers, avoid splitting blocks */
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+@media print {
+    .items thead { display: table-header-group; }
+    .items tr, .totals, .notes-block, .bank-details, .terms-block, .signature-block, .doc-footer { break-inside: avoid; }
+}

@@ -43,5 +43,6 @@ class Config:
     TRUSTED_PROXY = env_bool("TRUSTED_PROXY", False)
     MAIL_DRIVER = env("MAIL_DRIVER", "log").lower()
     PDF_ENABLED = env("PDF_ENABLED", "auto")
+    PDF_NO_SANDBOX = env_bool("PDF_NO_SANDBOX", False)   # needed when Chromium runs as root / in Docker
     MAX_CONTENT_LENGTH = 40 * 1024 * 1024
     JSON_SORT_KEYS = False

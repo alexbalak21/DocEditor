@@ -3,7 +3,7 @@
 A rebuild of the PHP invoice / quote / proforma / credit-note / delivery-note editor with the **same features** and a **database that is compatible with the PHP app** (same tables, same encryption format, same bcrypt hashes).
 
 ```
-backend/   Flask 3 API (/api/v1) · SQLAlchemy · PyJWT · PyNaCl · Jinja2 sandbox · WeasyPrint (optional)
+backend/   Flask 3 API (/api/v1) · SQLAlchemy · PyJWT · PyNaCl · Jinja2 sandbox · Playwright/Chromium (PDF)
 frontend/  Vue 3 · Vite · Pinia · Vue Router · Tailwind · vitest · Playwright-style E2E script
 frontend/dist/  prebuilt SPA (Flask serves it, so shared hosting needs no Node)
 ```
@@ -27,7 +27,7 @@ frontend/dist/  prebuilt SPA (Flask serves it, so shared hosting needs no Node)
 | Encryption at rest (libsodium secretbox, PHP-compatible) | `crypto.py` |
 | Settings: stats, full export (plain / **encrypted with passphrase**), import | `SettingsView` |
 | Notes (text + pasted images), Logs (file + DB), Documentation page | `NotesView`, `LogsView`, `DocsView` |
-| **New:** server-side PDF (WeasyPrint) + **email the PDF** | `GET /documents/:id/pdf`, `POST /documents/:id/email` |
+| **New:** server-side PDF (Playwright/Chromium) + **email the PDF** | `GET /documents/:id/pdf`, `POST /documents/:id/email` |
 
 ## Quick start (development)
 
@@ -35,7 +35,8 @@ frontend/dist/  prebuilt SPA (Flask serves it, so shared hosting needs no Node)
 # backend
 cd backend
 python -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt            # + WeasyPrint if you want PDF
+pip install -r requirements.txt
+playwright install chromium                # once, for server-side PDF (--with-deps on bare Linux)
 cp .env.example .env                       # fill DB_URL, SECRET_KEY, APP_KEY
 flask --app wsgi generate-key              # paste the output as APP_KEY
 flask --app wsgi init-db                   # empty database only

@@ -18,3 +18,6 @@ You need: Python 3.10+ app support, MySQL/MariaDB, HTTPS. **No Node, no Docker, 
 
 ## Updating
 Pull new code → `pip install -r requirements.txt` → restart the app. There is no migration tool: schema changes ship as SQL in release notes (`schema.sql` is the current full schema).
+
+### Generate Keys :
+python -c "import os, base64, secrets; print(f'SECRET_KEY={secrets.token_urlsafe(48)}\nAPP_KEY={base64.b64encode(os.urandom(32)).decode()}')"

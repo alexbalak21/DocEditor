@@ -4,4 +4,3 @@ __pycache__/
 .env
 backend/storage/logs/*
 !backend/storage/logs/.gitkeep
-dist/

@@ -15,8 +15,8 @@ const routes = [
   { path: '/items', name: 'items', component: () => import('../views/ItemsView.vue') },
   { path: '/profile', name: 'profile', component: () => import('../views/ProfileView.vue') },
   { path: '/notes', name: 'notes', component: () => import('../views/NotesView.vue') },
-  { path: '/logs', name: 'logs', component: () => import('../views/LogsView.vue') },
-  { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue') },
+  { path: '/logs', name: 'logs', component: () => import('../views/LogsView.vue'), meta: { admin: true } },
+  { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue'), meta: { admin: true } },
   { path: '/documentation', name: 'docs', component: () => import('../views/DocsView.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/documents' },
 ]
@@ -27,5 +27,6 @@ router.beforeEach((to) => {
   const auth = useAuth()
   if (!to.meta.public && !auth.user) return { name: 'login', query: to.fullPath !== '/documents' ? { next: to.fullPath } : {} }
   if (to.name === 'login' && auth.user) return { name: 'documents' }
+  if (to.meta.admin && !auth.isAdmin) return { name: 'documents' }      // plain users have no Settings / Logs
 })
 export default router

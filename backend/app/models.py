@@ -13,6 +13,7 @@ class User(db.Model):
     name = Column(String(255), nullable=False, default="")
     email = Column(String(190), nullable=False, unique=True)
     password_hash = Column(String(255), nullable=False)
+    role = Column(String(10), nullable=False, default="user")      # 'admin' | 'user'
     totp_secret = Column(Text)
     totp_enabled_at = Column(DateTime)
     totp_last_step = Column(BigInteger)
@@ -95,6 +96,7 @@ class Document(db.Model):
     date = Column(db.Date, nullable=False)
     status = Column(String(10), nullable=False, default="draft")
     template_id = Column(String(50), nullable=False, default="invoice")
+    created_by = Column(Integer)                                       # users.id (nullable: imported / legacy rows)
     customer = Column(MEDIUMTEXT().with_variant(Text, "sqlite"), nullable=False, default="")  # encrypted
     data = Column(MEDIUMTEXT().with_variant(Text, "sqlite"), nullable=False)                  # encrypted JSON
     created_at = Column(DateTime, nullable=False, server_default=func.now())

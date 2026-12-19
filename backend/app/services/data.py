@@ -59,7 +59,7 @@ def doc_data(row: Document) -> dict:
 
 def doc_summary(row: Document) -> dict:
     return dict(id=row.id, type=row.type, number=row.number, date=row.date.isoformat(), status=row.status,
-                template_id=row.template_id, customer=crypto.decrypt(row.customer),
+                template_id=row.template_id, created_by=row.created_by, customer=crypto.decrypt(row.customer),
                 created_at=iso(row.created_at), updated_at=iso(row.updated_at))
 
 
@@ -105,8 +105,9 @@ def _fill(row: Document, data: dict, status=None):
         row.status = status
 
 
-def create_document(data: dict, status="draft") -> Document:
+def create_document(data: dict, status="draft", by=None) -> Document:
     row = Document()
+    row.created_by = by
     row.status = "draft"
     _fill(row, data, status)
     db.session.add(row)
@@ -128,14 +129,14 @@ def delete_document(doc_id: int):
     db.session.commit()
 
 
-def duplicate_document(doc_id: int) -> Document:
+def duplicate_document(doc_id: int, by=None) -> Document:
     src = get_document(doc_id)
     data = doc_data(src)
     data["number"] = (data.get("number") or src.number) + "-COPY"
-    return create_document(data, "draft")
+    return create_document(data, "draft", by)
 
 
-def convert_quote(doc_id: int, force=False) -> Document:
+def convert_quote(doc_id: int, force=False, by=None) -> Document:
     q = get_document(doc_id)
     if q.type != "QUOTE":
         raise ApiError("Only a quote can be converted to an invoice", 422, "not_a_quote")
@@ -149,7 +150,7 @@ def convert_quote(doc_id: int, force=False) -> Document:
     data.update(type="INVOICE", number=number, date=_date.today().isoformat(), due_date="", quote_ref=q.number,
                 po_number=str(data.get("po_number") or ""), tracking="", amount_paid=0, show_amount_paid=False,
                 template_id="invoice")
-    return create_document(data, "draft")
+    return create_document(data, "draft", by)
 
 
 # ── numbering: PREFIX-YYYYMMDD-N, atomic ─────────────────────

@@ -263,3 +263,13 @@ def login_required(fn):
         g.user, g.device_id = user, dev.id
         return fn(*a, **k)
     return w
+
+
+def admin_required(fn):
+    """Signed in AND role == admin (checked against the database on every request, so a demotion is immediate)."""
+    @functools.wraps(fn)
+    def inner(*a, **k):
+        if g.user.role != "admin":
+            raise ApiError("Administrator access required.", 403, "forbidden")
+        return fn(*a, **k)
+    return login_required(inner)

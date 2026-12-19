@@ -32,8 +32,10 @@ def register(app):
     @click.option("--name", prompt=True)
     @click.option("--email", prompt=True)
     @click.option("--password", default=None)
-    def create_user(name, email, password):
-        """Create a user (there is no registration page)."""
+    @click.option("--role", type=click.Choice(["admin", "user"]), default=None,
+                  help="Default: admin for the very first account, user for every other one.")
+    def create_user(name, email, password, role):
+        """Create an account (there is no registration page)."""
         from .models import User
         from .services import accounts
         password = password or getpass.getpass("Password (min 10): ")
@@ -41,9 +43,26 @@ def register(app):
         email = email.strip().lower()
         if User.query.filter_by(email=email).first():
             raise click.ClickException("That email already exists.")
-        db.session.add(User(name=name, email=email, password_hash=accounts.hash_password(password)))
+        role = role or ("user" if User.query.count() else "admin")
+        db.session.add(User(name=name, email=email, role=role, password_hash=accounts.hash_password(password)))
         db.session.commit()
-        click.echo("User created.")
+        click.echo(f"Account created with role: {role}.")
+
+    @app.cli.command("set-role")
+    @click.argument("email")
+    @click.argument("role", type=click.Choice(["admin", "user"]))
+    def set_role(email, role):
+        """Change an account's role. The last administrator cannot be demoted."""
+        from .models import User
+        u = User.query.filter_by(email=email.strip().lower()).first()
+        if not u:
+            raise click.ClickException("No such account.")
+        if role == "user" and u.role == "admin" and User.query.filter_by(role="admin").count() <= 1:
+            raise click.ClickException("That is the last administrator; promote someone else first.")
+        u.role = role
+        u.auth_version = (u.auth_version or 1) + 1      # signs the account out so the new role applies cleanly
+        db.session.commit()
+        click.echo(f"{u.email} is now {role}.")
 
     @app.cli.command("reset-totp")
     @click.argument("email")

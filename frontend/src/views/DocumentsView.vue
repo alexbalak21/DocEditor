@@ -1,13 +1,13 @@
 <script setup>
+import { useAuth } from '../stores/auth'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDebounceFn } from '@vueuse/core'
 import { api } from '../api/client'
 import { useUi } from '../stores/ui'
 import { displayToIso, isoToDisplay, presetRange } from '../utils/dates'
-import BulkIO from '../components/BulkIO.vue'
 
-const ui = useUi(), router = useRouter(), route = useRoute()
+const ui = useUi(), auth = useAuth(), router = useRouter(), route = useRoute()
 const KEY = 'doceditor.filters'
 const saved = (() => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {} } catch { return {} } })()
 const f = reactive({ q: '', type: '', status: '', from: '', to: '', ...saved })   // from/to are dd/mm/yyyy text
@@ -52,7 +52,7 @@ async function convert(d, force = false) {
   <div class="history-layout">
     <div class="history-topbar">
       <h1>Documents</h1>
-      <div style="display:flex;gap:8px"><BulkIO entity="documents" @imported="load" /><button class="btn btn-primary btn-sm" data-test="new-doc" @click="ui.chooserOpen = true"><i class="fa-solid fa-plus" /> New Document</button></div>
+      <div style="display:flex;gap:8px"><button class="btn btn-primary btn-sm" data-test="new-doc" @click="ui.chooserOpen = true"><i class="fa-solid fa-plus" /> New Document</button></div>
     </div>
 
     <div class="filter-bar">
@@ -88,7 +88,7 @@ async function convert(d, force = false) {
             <router-link :to="`/documents/${d.id}/print`" target="_blank" class="btn btn-secondary btn-sm">Print</router-link>
             <button class="btn btn-secondary btn-sm" @click="duplicate(d)">Copy</button>
             <button v-if="d.type === 'QUOTE'" class="btn btn-primary btn-sm" title="Create an invoice from this quote" data-test="convert" @click="convert(d)">→ Invoice</button>
-            <button class="btn btn-danger btn-sm" @click="remove(d)">Del</button>
+            <button v-if="auth.canDelete(d)" class="btn btn-danger btn-sm" @click="remove(d)">Del</button>
           </div></td>
         </tr>
       </tbody>

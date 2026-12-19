@@ -45,7 +45,7 @@ def validate_new_password(pw: str, confirm=None):
 
 
 def user_public(u: User) -> dict:
-    return {"id": u.id, "name": u.name, "email": u.email, "totp_enabled": bool(u.totp_enabled_at)}
+    return {"id": u.id, "name": u.name, "email": u.email, "role": u.role or "user", "totp_enabled": bool(u.totp_enabled_at)}
 
 
 # ── login throttling: 5 / email+IP and 20 / IP per 15 min ────

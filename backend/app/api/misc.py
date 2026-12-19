@@ -16,6 +16,7 @@ from ..util import ApiError, body
 
 bp = Blueprint("misc", __name__)
 guard = A.login_required
+admin = A.admin_required
 
 
 @bp.get("/health")
@@ -72,7 +73,7 @@ def _log_files():
 
 
 @bp.get("/logs")
-@guard
+@admin
 def logs():
     files = _log_files()
     wanted = os.path.basename(request.args.get("file", ""))
@@ -92,7 +93,7 @@ def logs():
 
 
 @bp.get("/logs/download")
-@guard
+@admin
 def log_download():
     wanted = os.path.basename(request.args.get("file", ""))
     f = next((f for f in _log_files() if os.path.basename(f) == wanted), None)
@@ -118,14 +119,14 @@ def _payload():
 
 
 @bp.get("/settings/stats")
-@guard
+@admin
 def stats():
     return jsonify({"ok": True, "stats": {"documents": Document.query.count(), "customers": Customer.query.count(),
                                           "items": Item.query.count(), "notes": Note.query.count()}})
 
 
 @bp.post("/settings/export")
-@guard
+@admin
 def export_plain():
     p = _payload()
     util.info("settings.export.plain", uid=g.user.id, counts=json.dumps(p["counts"]))
@@ -133,7 +134,7 @@ def export_plain():
 
 
 @bp.post("/settings/export/encrypted")
-@guard
+@admin
 def export_encrypted():
     pw = str(body().get("passphrase") or "").strip()
     if len(pw) < 4:
@@ -153,7 +154,7 @@ def _import_payload(p):
 
 
 @bp.post("/settings/import")
-@guard
+@admin
 def settings_import():
     b = body()
     p, pw = b.get("payload"), str(b.get("passphrase") or "").strip()

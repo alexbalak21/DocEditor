@@ -1,4 +1,5 @@
 <script setup>
+import BulkIO from '../components/BulkIO.vue'
 import { onMounted, ref } from 'vue'
 import { api, download } from '../api/client'
 import { useUi } from '../stores/ui'
@@ -6,7 +7,9 @@ import { useAuth } from '../stores/auth'
 
 const ui = useUi(), auth = useAuth()
 const stats = ref({}), pass = ref(''), result = ref(null), file = ref(null), importPass = ref(''), parsed = ref(null)
-onMounted(async () => { try { stats.value = (await api.get('/settings/stats')).stats } catch (e) { ui.err(e) } })
+async function refreshStats() { try { stats.value = (await api.get('/settings/stats')).stats } catch (e) { ui.err(e) } }
+onMounted(refreshStats)
+const lists = [['documents', 'Documents', 'fa-file-lines', 200], ['customers', 'Customers', 'fa-users', 500], ['items', 'Items', 'fa-boxes-stacked', 500]]
 const stamp = () => new Date().toISOString().slice(0, 10)
 const plain = async () => { try { download(`doceditor-backup-${stamp()}.json`, await api.post('/settings/export')); ui.ok('Backup downloaded') } catch (e) { ui.err(e) } }
 const encrypted = async () => { try { download(`doceditor-backup-${stamp()}.enc.json`, await api.post('/settings/export/encrypted', { passphrase: pass.value })); ui.ok('Encrypted backup downloaded') } catch (e) { ui.err(e) } }
@@ -17,6 +20,15 @@ async function doImport() { try { result.value = await api.post('/settings/impor
   <div class="mx-auto max-w-3xl space-y-5">
     <h1 class="text-xl font-bold">Settings &amp; backup</h1>
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-4"><div v-for="(v, k) in stats" :key="k" class="card p-3 text-center"><div class="text-2xl font-bold text-ui-primary">{{ v }}</div><div class="hint capitalize">{{ k }}</div></div></div>
+    <section class="card p-5" data-test="json-lists">
+      <h2 class="mb-1 font-bold">Import / export JSON</h2><p class="mb-3 text-ui-soft">One file per list, in the same format as the old app. Importing skips what already exists, so it is safe to run twice.</p>
+      <div class="divide-y divide-ui-border">
+        <div v-for="[key, label, icon, batch] in lists" :key="key" class="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+          <div class="flex min-w-[140px] flex-1 items-center gap-2 font-semibold"><i class="fa-solid text-ui-soft" :class="icon" /> {{ label }}<span class="hint font-normal">({{ stats[key] ?? '…' }})</span></div>
+          <BulkIO :entity="key" :batch="batch" @imported="refreshStats" />
+        </div>
+      </div>
+    </section>
     <section class="card p-5">
       <h2 class="mb-1 font-bold">Export everything</h2><p class="mb-3 text-ui-soft">Documents, customers and items in one file.</p>
       <div class="flex flex-wrap items-end gap-3"><button class="btn btn-secondary" data-test="export-plain" @click="plain">Plain JSON</button>

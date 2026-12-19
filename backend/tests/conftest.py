@@ -35,7 +35,8 @@ def app(tmp_path):
             cur.execute(st)
         raw.commit()
         raw.close()
-        db.session.add(User(name="Test", email="me@test.io", password_hash=accounts.hash_password("correct-horse-1")))
+        db.session.add(User(name="Test", email="me@test.io", role="admin", password_hash=accounts.hash_password("correct-horse-1")))
+        db.session.add(User(name="Staff", email="staff@test.io", role="user", password_hash=accounts.hash_password("correct-horse-1")))
         db.session.commit()
         db.session.remove()
     globals()["APP"] = a
@@ -58,13 +59,21 @@ class Client:
     def put(self, u, json=None, **k): return self.req("put", u, json=json, **k)
     def delete(self, u, **k): return self.req("delete", u, **k)
 
-    def login(self, remember=False, pw="correct-horse-1"):
-        return self.post("/auth/login", {"email": "me@test.io", "password": pw, "remember": remember})
+    def login(self, remember=False, pw="correct-horse-1", email="me@test.io"):
+        return self.post("/auth/login", {"email": email, "password": pw, "remember": remember})
 
 
 @pytest.fixture()
 def cl(app):
     return Client(app)
+
+
+@pytest.fixture()
+def staff(app):
+    """A client signed in as the plain (non-admin) account."""
+    c = Client(app)
+    assert c.login(email="staff@test.io").status_code == 200
+    return c
 
 
 @pytest.fixture()

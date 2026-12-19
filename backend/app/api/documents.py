@@ -10,6 +10,7 @@ from ..util import ApiError, body
 
 bp = Blueprint("documents", __name__)
 guard = A.login_required
+admin = A.admin_required
 MAX_DOCS, MAX_ROWS = 200, 500
 
 
@@ -36,7 +37,7 @@ def default_doc():
 
 
 @bp.get("/documents/export")
-@guard
+@admin
 def export_docs():
     docs = [{"id": d["id"], "status": d["status"], "created_at": d["created_at"], "updated_at": d["updated_at"],
              "data": d["data"]} for d in (D.doc_full(r) for r in D.Document.query.order_by(D.Document.created_at, D.Document.id))]
@@ -45,7 +46,7 @@ def export_docs():
 
 
 @bp.post("/documents/import")
-@guard
+@admin
 def import_docs():
     docs = body().get("documents")
     if not isinstance(docs, list):
@@ -68,7 +69,7 @@ def get_doc(did):
 def create_doc():
     b = body()
     data = b["data"] if isinstance(b.get("data"), dict) else D.default_document(b.get("type", "INVOICE"))
-    row = D.create_document(data, b.get("status", "draft"))
+    row = D.create_document(data, b.get("status", "draft"), g.user.id)
     util.info("document.created", uid=g.user.id, id=row.id, type=row.type)
     return jsonify({"ok": True, "id": row.id}), 201
 
@@ -84,6 +85,9 @@ def update_doc(did):
 @bp.delete("/documents/<int:did>")
 @guard
 def delete_doc(did):
+    row = D.get_document(did)
+    if g.user.role != "admin" and not (row.created_by == g.user.id and row.status == "draft"):
+        raise ApiError("Only an administrator can delete this document (you can delete your own drafts).", 403, "forbidden")
     D.delete_document(did)
     util.info("document.deleted", uid=g.user.id, id=did)
     return jsonify({"ok": True})
@@ -92,13 +96,13 @@ def delete_doc(did):
 @bp.post("/documents/<int:did>/duplicate")
 @guard
 def duplicate(did):
-    return jsonify({"ok": True, "id": D.duplicate_document(did).id}), 201
+    return jsonify({"ok": True, "id": D.duplicate_document(did, g.user.id).id}), 201
 
 
 @bp.post("/documents/<int:did>/convert")
 @guard
 def convert(did):
-    row = D.convert_quote(did, bool(body().get("force")))
+    row = D.convert_quote(did, bool(body().get("force")), g.user.id)
     return jsonify({"ok": True, "id": row.id, "number": row.number}), 201
 
 
@@ -202,14 +206,14 @@ def customers():
 
 
 @bp.get("/customers/export")
-@guard
+@admin
 def customers_export():
     rows = [{k: c[k] for k in D.CUSTOMER_FIELDS} for c in D.list_customers()]
     return jsonify({"format": "doceditor-customers", "version": 1, "count": len(rows), "customers": rows})
 
 
 @bp.post("/customers/import")
-@guard
+@admin
 def customers_import():
     rows = body().get("customers")
     if not isinstance(rows, list):
@@ -241,7 +245,7 @@ def customer_update(cid):
 
 
 @bp.delete("/customers/<int:cid>")
-@guard
+@admin
 def customer_delete(cid):
     D.delete_row(Customer, cid)
     return jsonify({"ok": True})
@@ -255,14 +259,14 @@ def items():
 
 
 @bp.get("/items/export")
-@guard
+@admin
 def items_export():
     rows = [{k: i[k] for k in ("reference", "title", "unit", "price", "description")} for i in D.list_items()]
     return jsonify({"format": "doceditor-items", "version": 1, "count": len(rows), "items": rows})
 
 
 @bp.post("/items/import")
-@guard
+@admin
 def items_import():
     rows = body().get("items")
     if not isinstance(rows, list):
@@ -294,7 +298,7 @@ def item_update(iid):
 
 
 @bp.delete("/items/<int:iid>")
-@guard
+@admin
 def item_delete(iid):
     D.delete_row(Item, iid)
     return jsonify({"ok": True})

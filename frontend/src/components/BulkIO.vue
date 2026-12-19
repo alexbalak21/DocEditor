@@ -42,9 +42,9 @@ async function onFile(ev) {
 
 <template>
   <div class="flex gap-2">
-    <button class="btn btn-secondary" data-test="export-json" @click="doExport">Export JSON</button>
-    <button class="btn btn-secondary" :disabled="busy" @click="file.click()">{{ busy ? 'Importing…' : 'Import JSON' }}</button>
-    <input ref="file" type="file" accept=".json,application/json" class="hidden" data-test="import-file" @change="onFile" />
+    <button class="btn btn-secondary" :data-test="`export-json-${entity}`" @click="doExport"><i class="fa-solid fa-download" /> Export JSON</button>
+    <button class="btn btn-secondary" :disabled="busy" @click="file.click()"><i class="fa-solid fa-upload" /> {{ busy ? 'Importing…' : 'Import JSON' }}</button>
+    <input ref="file" type="file" accept=".json,application/json" class="hidden" :data-test="`import-file-${entity}`" @change="onFile" />
   </div>
   <ModalBox v-if="result" title="Import finished" @close="result = null">
     <p class="mb-2 text-[14px]"><b class="text-ui-success">{{ result.imported }}</b> imported · <b>{{ result.skipped }}</b> skipped (already there) · <b class="text-ui-danger">{{ result.failed }}</b> failed</p>

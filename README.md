@@ -27,6 +27,7 @@ frontend/dist/  prebuilt SPA (Flask serves it, so shared hosting needs no Node)
 | Encryption at rest (libsodium secretbox, PHP-compatible) | `crypto.py` |
 | Settings: stats, full export (plain / **encrypted with passphrase**), import | `SettingsView` |
 | Notes (text + pasted images), Logs (file + DB), Documentation page | `NotesView`, `LogsView`, `DocsView` |
+| **Roles:** one **admin**, one **user** (checked server-side on every request) | `auth.admin_required`, `UserMenu.vue` |
 | **New:** server-side PDF (WeasyPrint) + **email the PDF** | `GET /documents/:id/pdf`, `POST /documents/:id/email` |
 
 ## Quick start (development)
@@ -52,6 +53,26 @@ Point `DB_URL` at a **copy** of the PHP database and set `APP_KEY` to the **same
 
 ## Configuration (`backend/.env`)
 See `.env.example`. Notable: `APP_URL` (public URL, used in reset emails), `SECRET_KEY` (signs JWTs — rotating it signs everybody out), `APP_KEY` (**back it up**: without it the data is unreadable), `MAIL_DRIVER=log|smtp`, `REMEMBER_DAYS`, `SESSION_HOURS`, `REMEMBER_BIND_IP`, `TRUSTED_PROXY`, `COOKIE_SECURE`, `PDF_ENABLED`.
+
+## Roles (admin / user)
+Accounts are created from the command line (there is no registration and no user-management screen):
+```bash
+flask --app wsgi create-user --name "Owner" --email owner@example.com            # the very first account becomes admin
+flask --app wsgi create-user --name "Staff" --email staff@example.com            # every later account defaults to user
+flask --app wsgi create-user ... --role admin|user                              # or choose explicitly
+flask --app wsgi set-role staff@example.com admin                               # change a role (the last admin cannot be demoted)
+```
+| | User | Admin |
+|---|:--:|:--:|
+| Create / edit / duplicate / convert documents, print, PDF, email PDF, live preview | ✅ | ✅ |
+| Customers & items: create / edit | ✅ | ✅ |
+| Delete a document | own **drafts** only | ✅ any |
+| Delete customers / items | ❌ | ✅ |
+| Notes, own profile, password, 2FA, devices | ✅ | ✅ |
+| **Settings** (stats, import / export JSON per list, full & encrypted export, backup import) and **Logs** | ❌ (403, menu hidden) | ✅ |
+
+The role is read from the database on every request, so a demotion applies immediately, and it cannot be changed from the API.
+**Upgrading an existing database:** run `mysql -u USER -p DBNAME < backend/migrations/001_roles.sql` once; every account that already exists becomes an admin.
 
 ## Auth design
 * `de_access` — HS256 JWT, 15 min, claims `sub`, `did` (device), `av` (auth_version). HttpOnly, SameSite=Lax, path `/api`.

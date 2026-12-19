@@ -1,12 +1,12 @@
 <script setup>
+import { useAuth } from '../stores/auth'
 import { onMounted, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { api } from '../api/client'
 import { useUi } from '../stores/ui'
 import ModalBox from '../components/ModalBox.vue'
-import BulkIO from '../components/BulkIO.vue'
 
-const ui = useUi()
+const ui = useUi(), auth = useAuth()
 const rows = ref([]), q = ref(''), edit = ref(null), loading = ref(true)
 const blank = () => ({ name: '', address: '', city: '', contact: '', phone: '', vat: '' })
 const fields = [['name', 'Company / name'], ['address', 'Address'], ['city', 'City / country'], ['contact', 'Contact'], ['phone', 'Phone'], ['vat', 'VAT number']]
@@ -32,7 +32,7 @@ async function remove(c) {
     <div class="mb-4 flex flex-wrap items-center gap-3">
       <h1 class="text-xl font-bold">Customers</h1>
       <input v-model="q" class="!w-64" placeholder="Search name, city, contact…" aria-label="Search customers" />
-      <div class="ml-auto flex gap-2"><BulkIO entity="customers" :batch="500" @imported="load" /><button class="btn btn-primary" data-test="new" @click="edit = blank()">+ New customer</button></div>
+      <div class="ml-auto flex gap-2"><button class="btn btn-primary" data-test="new" @click="edit = blank()">+ New customer</button></div>
     </div>
     <div class="card overflow-hidden">
       <table class="w-full text-[13px]">
@@ -40,7 +40,7 @@ async function remove(c) {
         <tbody>
           <tr v-for="c in rows" :key="c.id" class="hover:bg-ui-bg/60">
             <td class="td font-semibold">{{ c.name }}</td><td class="td">{{ c.city }}</td><td class="td">{{ c.contact }}</td><td class="td">{{ c.phone }}</td><td class="td">{{ c.vat }}</td>
-            <td class="td text-right"><button class="btn btn-secondary btn-sm" @click="edit = { ...c }">Edit</button> <button class="btn btn-secondary btn-sm text-ui-danger" @click="remove(c)">Delete</button></td>
+            <td class="td text-right"><button class="btn btn-secondary btn-sm" @click="edit = { ...c }">Edit</button> <button v-if="auth.isAdmin" class="btn btn-secondary btn-sm text-ui-danger" @click="remove(c)">Delete</button></td>
           </tr>
           <tr v-if="!loading && !rows.length"><td colspan="6" class="td py-8 text-center text-ui-muted">No customers yet — they are also added automatically when you save a document.</td></tr>
         </tbody>

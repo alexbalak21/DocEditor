@@ -1,13 +1,13 @@
 <script setup>
+import { useAuth } from '../stores/auth'
 import { onMounted, ref, watch } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { api } from '../api/client'
 import { useUi } from '../stores/ui'
 import { fmt } from '../utils/money'
 import ModalBox from '../components/ModalBox.vue'
-import BulkIO from '../components/BulkIO.vue'
 
-const ui = useUi()
+const ui = useUi(), auth = useAuth()
 const rows = ref([]), q = ref(''), edit = ref(null), loading = ref(true)
 const blank = () => ({ reference: '', title: '', unit: '', price: 0, description: '' })
 
@@ -32,7 +32,7 @@ async function remove(i) {
     <div class="mb-4 flex flex-wrap items-center gap-3">
       <h1 class="text-xl font-bold">Items catalogue</h1>
       <input v-model="q" class="!w-64" placeholder="Search reference, title…" aria-label="Search items" />
-      <div class="ml-auto flex gap-2"><BulkIO entity="items" :batch="500" @imported="load" /><button class="btn btn-primary" data-test="new" @click="edit = blank()">+ New item</button></div>
+      <div class="ml-auto flex gap-2"><button class="btn btn-primary" data-test="new" @click="edit = blank()">+ New item</button></div>
     </div>
     <div class="card overflow-hidden">
       <table class="w-full text-[13px]">
@@ -42,7 +42,7 @@ async function remove(i) {
             <td class="td font-mono text-xs">{{ i.reference }}</td>
             <td class="td"><b>{{ i.title }}</b><div v-if="i.description" class="hint line-clamp-1">{{ i.description }}</div></td>
             <td class="td">{{ i.unit }}</td><td class="td text-right">{{ fmt(i.price) }}</td>
-            <td class="td text-right"><button class="btn btn-secondary btn-sm" @click="edit = { ...i }">Edit</button> <button class="btn btn-secondary btn-sm text-ui-danger" @click="remove(i)">Delete</button></td>
+            <td class="td text-right"><button class="btn btn-secondary btn-sm" @click="edit = { ...i }">Edit</button> <button v-if="auth.isAdmin" class="btn btn-secondary btn-sm text-ui-danger" @click="remove(i)">Delete</button></td>
           </tr>
           <tr v-if="!loading && !rows.length"><td colspan="5" class="td py-8 text-center text-ui-muted">No items yet.</td></tr>
         </tbody>

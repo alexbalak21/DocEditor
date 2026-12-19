@@ -17,4 +17,6 @@ You need: Python 3.10+ app support, MySQL/MariaDB, HTTPS. **No Node, no Docker, 
 `gunicorn -w 3 -b 127.0.0.1:8000 wsgi:app` behind nginx (`proxy_pass`, set `X-Forwarded-For/Proto`, `TRUSTED_PROXY=true`). nginx may serve `frontend/dist` directly with `try_files $uri /index.html` and proxy only `/api/`.
 
 ## Updating
+Upgrading from a version without roles? Run `backend/migrations/001_roles.sql` once (it makes all existing accounts admins), then create the plain account with `flask --app wsgi create-user ...`.
+
 Pull new code → `pip install -r requirements.txt` → restart the app. There is no migration tool: schema changes ship as SQL in release notes (`schema.sql` is the current full schema).

@@ -3,6 +3,11 @@ import { api } from '../api/client'
 
 export const useAuth = defineStore('auth', {
   state: () => ({ user: null, ready: false, loggingOut: false, capabilities: { pdf: false } }),
+  getters: {
+    isAdmin: (s) => s.user?.role === 'admin',
+    // a plain user may delete only the drafts they created; an admin may delete anything
+    canDelete: (s) => (doc) => s.user?.role === 'admin' || (doc.status === 'draft' && doc.created_by === s.user?.id),
+  },
   actions: {
     async load() {
       try {

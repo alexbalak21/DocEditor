@@ -7,6 +7,5 @@ PyNaCl
 bcrypt
 nh3
 python-dotenv
-# Optional (server-side PDF). Needs Pango/Cairo system libraries; skip on hosts that lack them.
-WeasyPrin
+WeasyPrint
 pytest

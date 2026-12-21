@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS users (
   name VARCHAR(255) NOT NULL DEFAULT '', email VARCHAR(190) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   role ENUM('admin','user') NOT NULL DEFAULT 'user',
+  disabled_at DATETIME NULL,
   totp_secret TEXT NULL, totp_enabled_at DATETIME NULL, totp_last_step BIGINT NULL,
   auth_version INT UNSIGNED NOT NULL DEFAULT 1, last_login_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT NOW(),

@@ -64,6 +64,24 @@ def register(app):
         db.session.commit()
         click.echo(f"{u.email} is now {role}.")
 
+    @app.cli.command("reset-password")
+    @click.argument("email")
+    @click.option("--password", default=None)
+    def reset_password(email, password):
+        """Set a new password for an account from the command line (e.g. the only administrator is locked out)."""
+        from .models import AuthDevice, User
+        from .services import accounts
+        u = User.query.filter_by(email=email.strip().lower()).first()
+        if not u:
+            raise click.ClickException("No such account.")
+        password = password or getpass.getpass("New password (min 10): ")
+        accounts.validate_new_password(password)
+        u.password_hash = accounts.hash_password(password)
+        u.auth_version += 1
+        AuthDevice.query.filter_by(user_id=u.id).delete()
+        db.session.commit()
+        click.echo("Password changed; all sessions ended.")
+
     @app.cli.command("reset-totp")
     @click.argument("email")
     def reset_totp(email):

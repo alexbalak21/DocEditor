@@ -71,6 +71,27 @@ flask --app wsgi set-role staff@example.com admin                               
 | Notes, own profile, password, 2FA, devices | ✅ | ✅ |
 | **Settings** (stats, import / export JSON per list, full & encrypted export, backup import) and **Logs** | ❌ (403, menu hidden) | ✅ |
 
+## Administration (Admin menu)
+Admins no longer need the command line for day-to-day account work. **User menu → Users**:
+
+| Action | What it does |
+|---|---|
+| **New user** | *Invitation link* (default): random password + single-use link valid 48 h; emailed when SMTP is configured, otherwise shown to you once to pass on. Or *set the password yourself* (typed or generated, shown once). |
+| **Edit** | Name, email, role. Changing role or email signs the person out. |
+| **Reset password** | Email a link / just show the link / set a new password now. Their old password dies and every session ends immediately. The password is never written to the logs. |
+| **Disable / Enable** | Suspends the account at once (sign-in, sessions and remembered devices); documents stay. Safer than deleting. |
+| **Delete** | Permanent; optionally hands their documents to another active user. |
+| **Sessions & devices · Sign out everywhere** | See where they are signed in; end one device or all. |
+| **Reset two-step verification** | For a lost phone **and** lost recovery codes. |
+| **Clear sign-in lockout** | Lifts the throttle after too many wrong passwords. |
+
+Guard rails: you cannot disable or delete yourself, and the **last active administrator** can never be demoted, disabled or deleted. Every admin action is written to the Logs (`admin.*` events).
+
+**Settings** (admin) now also holds: **System status** (database, `APP_URL`, email, PDF, writable folders, a *send test email* button and a *clean up* action), **Document numbering** (see and raise the per-day counters, never below the highest number already used) and a **complete backup**: the *encrypted* export can include user accounts (bcrypt hashes, never 2FA secrets) and users' notes; import skips what exists and restores missing accounts (they must set up 2FA again). The readable plain export never contains accounts. **Notes from users** and **Logs** are in the menu; plain users can write notes but no longer read other people's.
+
+CLI extras: `flask --app wsgi reset-password you@example.com` (locked-out administrator), `reset-totp`, `set-role`.
+**Upgrading:** run `mysql -u USER -p DBNAME < backend/migrations/002_admin.sql` once (adds `users.disabled_at`).
+
 The role is read from the database on every request, so a demotion applies immediately, and it cannot be changed from the API.
 **Upgrading an existing database:** run `mysql -u USER -p DBNAME < backend/migrations/001_roles.sql` once; every account that already exists becomes an admin.
 
@@ -94,7 +115,7 @@ Other: `GET|POST /notes`, `DELETE /notes/:id`, `GET /logs`, `GET /logs/download`
 
 ## Tests
 ```bash
-cd backend && pytest                       # 40 tests, needs a MySQL/MariaDB test DB (see tests/conftest.py)
+cd backend && pytest                       # 91 tests, needs a MySQL/MariaDB test DB (see tests/conftest.py)
 cd frontend && npm test                    # vitest: calculators, money, dates, JSON helpers
 npm run e2e                                # real Chromium: login, editor, pickers, convert, JSON, 2FA, reset…
 ```

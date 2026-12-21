@@ -20,3 +20,5 @@ You need: Python 3.10+ app support, MySQL/MariaDB, HTTPS. **No Node, no Docker, 
 Upgrading from a version without roles? Run `backend/migrations/001_roles.sql` once (it makes all existing accounts admins), then create the plain account with `flask --app wsgi create-user ...`.
 
 Pull new code → `pip install -r requirements.txt` → restart the app. There is no migration tool: schema changes ship as SQL in release notes (`schema.sql` is the current full schema).
+
+**Upgrading to the admin user-management release:** run `backend/migrations/002_admin.sql` once (adds `users.disabled_at`), redeploy, rebuild `frontend/dist`. Set `APP_URL` and SMTP in `.env` so invitation emails work; check **Settings → System status**.

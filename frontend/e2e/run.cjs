@@ -136,6 +136,59 @@ const logText = () => fs.readdirSync(LOGS).filter((f) => f.startsWith('app-')).m
   await up.goto(URL + '/customers'); await up.waitForSelector('table'); ok((await up.locator('button:has-text("Delete")').count()) === 0, 'no Delete buttons on customers for a user')
   await uctx.close()
 
+  console.log('Administrator: users')
+  const signIn = async (email, pw) => { const c = await browser.newContext({ viewport: { width: 1500, height: 950 } }); const p = await c.newPage(); await p.goto(URL + '/login'); await p.fill('#email', email); await p.fill('#password', pw); await p.click('button[type=submit]'); return { c, p } }
+  const row = (email) => page.locator('[data-test=user-row]', { hasText: email })
+  await page.goto(URL + '/documents'); await page.click('[data-test=user-menu]'); await page.click('[data-test=menu-users]'); await page.waitForSelector('[data-test=users-table]')
+  await page.waitForFunction(() => document.querySelectorAll('[data-test=user-row]').length === 2); ok(true, 'Users page lists both accounts')
+  // invite
+  await page.click('[data-test=new-user]'); await page.fill('[data-test=nu-name]', 'Nina'); await page.fill('[data-test=nu-email]', 'nina@acme.io'); await page.click('[data-test=nu-submit]')
+  await page.waitForSelector('[data-test=res-link]'); const link = await page.inputValue('[data-test=res-link]')
+  ok(/\/reset-password\?token=[a-f0-9]{64}$/.test(link), 'invitation: a set-password link is shown (no SMTP configured)')
+  await page.click('[data-test=res-close]'); await page.waitForFunction(() => document.querySelectorAll('[data-test=user-row]').length === 3); ok((await row('nina@acme.io').textContent()).includes('Invited'), 'new account listed as Invited')
+  const ic = await browser.newContext(); const ip = await ic.newPage()
+  await ip.goto(link); await ip.fill('#pw', 'nina-password-123'); await ip.fill('#pw2', 'nina-password-123'); await ip.click('button:has-text("Set new password")'); await ip.waitForURL('**/login*')
+  await ip.fill('#email', 'nina@acme.io'); await ip.fill('#password', 'nina-password-123'); await ip.click('button[type=submit]'); await ip.waitForURL('**/documents')
+  await ip.click('[data-test=user-menu]'); ok((await ip.textContent('[data-test=role-badge]')).trim() === 'User' && (await ip.locator('[data-test=menu-users]').count()) === 0, 'invited person set a password, signed in as a plain User without the Users menu')
+  ok((await ip.evaluate(async () => (await fetch('/api/v1/admin/users', { credentials: 'include' })).status)) === 403, 'admin API is 403 for them')
+  // disable -> locked out immediately
+  await page.reload(); await page.waitForSelector('[data-test=users-table]'); await page.click('[data-test="more-nina@acme.io"]'); await page.click('[data-test="disable-nina@acme.io"]'); await page.click('[data-test=confirm-ok]')
+  await page.waitForFunction(() => document.body.innerText.includes('Disabled')); ok(true, 'account shown as Disabled')
+  ok((await ip.evaluate(async () => (await fetch('/api/v1/documents', { credentials: 'include' })).status)) === 401, 'disabled user is signed out at once')
+  const dis = await signIn('nina@acme.io', 'nina-password-123'); await dis.p.waitForSelector('text=disabled'); ok(true, 'disabled user sees "account disabled" on the login page'); await dis.c.close()
+  await page.click('[data-test="more-nina@acme.io"]'); await page.click('[data-test="enable-nina@acme.io"]'); await page.waitForFunction(() => !document.body.innerText.includes('Disabled')); ok(true, 'account enabled again')
+  // reset password: generated temporary password
+  await page.click('[data-test="pw-nina@acme.io"]'); await page.click('[data-test=pw-mode-password]'); await page.click('[data-test=pw-submit]'); await page.waitForSelector('[data-test=res-password]')
+  const temp = await page.inputValue('[data-test=res-password]'); ok(temp.length >= 12, 'reset password: a temporary password is generated and shown once')
+  await page.click('[data-test=res-close]')
+  const t2 = await signIn('nina@acme.io', temp); await t2.p.waitForURL('**/documents'); ok(true, 'the temporary password signs them in'); await t2.c.close()
+  const old = await signIn('nina@acme.io', 'nina-password-123'); await old.p.waitForSelector('text=Invalid email or password'); ok(true, 'their previous password no longer works'); await old.c.close()
+  // edit role + email
+  await page.click('[data-test="edit-nina@acme.io"]'); await page.selectOption('[data-test=ed-role]', 'admin'); await page.fill('[data-test=ed-email]', 'nina.b@acme.io'); await page.click('[data-test=ed-submit]')
+  await page.waitForSelector('[data-test=user-row]:has-text("nina.b@acme.io")'); ok((await row('nina.b@acme.io').textContent()).includes('Admin'), 'role and email edited')
+  // last admin: demoting yourself while Nina is the second admin works, so test the protection on the API
+  const prot = await page.evaluate(async () => { const t = document.cookie.split('; ').find((c) => c.startsWith('de_csrf=')).slice(8); const h = { 'X-CSRF-Token': t, 'Content-Type': 'application/json' }
+    const us = (await (await fetch('/api/v1/admin/users', { credentials: 'include' })).json()).users; const me = us.find((u) => u.is_self); const nina = us.find((u) => u.email === 'nina.b@acme.io')
+    await fetch(`/api/v1/admin/users/${nina.id}/disable`, { method: 'POST', credentials: 'include', headers: h })     // nina (2nd admin) disabled => I am the last one
+    const r = await fetch(`/api/v1/admin/users/${me.id}`, { method: 'PUT', credentials: 'include', headers: h, body: JSON.stringify({ role: 'user' }) })
+    return r.status })
+  ok(prot === 409, 'the last active administrator cannot be demoted')
+  // delete
+  await page.reload(); await page.waitForSelector('[data-test=users-table]'); await page.click('[data-test="more-nina.b@acme.io"]'); await page.click('[data-test="delete-nina.b@acme.io"]'); await page.click('[data-test=del-confirm]')
+  await page.waitForFunction(() => document.querySelectorAll('[data-test=user-row]').length === 2); ok(true, 'account deleted')
+  await page.click('[data-test="more-me@test.io"]'); ok((await page.locator('[data-test="delete-me@test.io"]').count()) === 0, 'you cannot delete yourself (no Delete in your own menu)')
+  await page.keyboard.press('Escape'); await ic.close()
+
+  console.log('Administrator: settings')
+  await page.goto(URL + '/settings'); await page.waitForSelector('[data-test=system-panel]'); await page.waitForSelector('[data-test=check-db]')
+  ok(await page.locator('[data-test=check-db] .fa-circle-check').count() === 1, 'system status: database check is green')
+  await page.fill('[data-test=test-mail-to]', 'me@test.io'); await page.click('[data-test=test-mail]'); await page.waitForSelector('text=nothing was sent'); ok(true, 'test email reports the log driver honestly')
+  ok(await page.locator('[data-test=counter-row]').count() >= 1, 'numbering panel lists the counters issued so far')
+  const rowc = page.locator('[data-test=counter-row]').first(); const cur = Number(await rowc.locator('input').inputValue()); await rowc.locator('input').fill(String(cur + 10)); await rowc.locator('button').click(); await page.waitForSelector('text=Counter updated'); ok(true, 'a counter can be raised')
+  await page.click('[data-test=cleanup]'); await page.click('[data-test=confirm-ok]'); await page.waitForSelector('[data-test=cleanup-result]'); ok(true, 'cleanup reports what it removed')
+  await page.fill('input[type=password] >> nth=0', 'backup-pass'); const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("[data-test=export-encrypted]")])
+  const enc = JSON.parse(fs.readFileSync(await dl2.path(), "utf8")); ok(enc.format === 'doceditor-encrypted' && !JSON.stringify(enc).includes('password_hash'), 'complete encrypted backup downloaded, accounts are not readable in it')
+
   ok(errors.length === 0, 'no JS errors in the console' + (errors.length ? ': ' + errors.join(' | ') : ''))
   await browser.close(); console.log(`\nE2E OK — ${passed} checks`)
 })().catch((e) => { console.error(e); process.exit(1) })

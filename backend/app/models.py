@@ -14,6 +14,7 @@ class User(db.Model):
     email = Column(String(190), nullable=False, unique=True)
     password_hash = Column(String(255), nullable=False)
     role = Column(String(10), nullable=False, default="user")      # 'admin' | 'user'
+    disabled_at = Column(DateTime)                                 # set = account suspended (cannot sign in)
     totp_secret = Column(Text)
     totp_enabled_at = Column(DateTime)
     totp_last_step = Column(BigInteger)

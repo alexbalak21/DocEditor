@@ -41,6 +41,7 @@ def login():
         util.warning("login.failed", email=email)
         raise ApiError("Invalid email or password.", 401, "invalid_credentials")
     acc.clear_login_failures(email, ip)
+    A.ensure_active(user)          # after the password check: a wrong password never reveals that an account is suspended
     if user.totp_enabled_at:
         resp = jsonify({"ok": True, "needs_2fa": True})
         return A.pending_cookie(resp, user, remember)
@@ -50,6 +51,7 @@ def login():
 @bp.post("/auth/2fa/verify")
 def verify_2fa():
     user, remember = A.read_pending()
+    A.ensure_active(user)
     method = acc.check_second_factor(user, S(body().get("code")), client_ip())
     resp = _complete_login(user, remember)
     A._clear(resp, A.PENDING, "/api/v1/auth")

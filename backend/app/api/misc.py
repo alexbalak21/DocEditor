@@ -38,7 +38,7 @@ def _note(n, u):
 
 
 @bp.get("/notes")
-@guard
+@admin
 def notes():
     rows = db.session.query(Note, User).outerjoin(User, User.id == Note.user_id).order_by(Note.created_at.desc()).limit(500).all()
     return jsonify({"ok": True, "notes": [_note(n, u) for n, u in rows]})
@@ -61,7 +61,7 @@ def note_create():
 
 
 @bp.delete("/notes/<int:nid>")
-@guard
+@admin
 def note_delete(nid):
     D.delete_row(Note, nid)
     return jsonify({"ok": True})
@@ -108,14 +108,23 @@ def log_download():
 FORMAT, FORMAT_ENC, VERSION = "doceditor-export", "doceditor-encrypted", 2
 
 
-def _payload():
+def _payload(include_private=False):
     docs = [{"id": d["id"], "status": d["status"], "created_at": d["created_at"], "updated_at": d["updated_at"], "data": d["data"]}
             for d in (D.doc_full(r) for r in Document.query.order_by(Document.created_at, Document.id))]
     custs = [{k: c[k] for k in D.CUSTOMER_FIELDS} for c in D.list_customers()]
     items = [{k: i[k] for k in ("reference", "title", "unit", "price", "description")} for i in D.list_items()]
-    return {"format": FORMAT, "version": VERSION, "exported_at": util.now().isoformat(),
-            "counts": {"documents": len(docs), "customers": len(custs), "items": len(items)},
-            "documents": docs, "customers": custs, "items": items}
+    out = {"format": FORMAT, "version": VERSION, "exported_at": util.now().isoformat(),
+           "counts": {"documents": len(docs), "customers": len(custs), "items": len(items)},
+           "documents": docs, "customers": custs, "items": items}
+    if include_private:
+        # only ever inside the ENCRYPTED export: notes (with screenshots) and accounts (bcrypt hashes, never 2FA secrets)
+        rows = db.session.query(Note, User).outerjoin(User, User.id == Note.user_id).order_by(Note.id).all()
+        out["notes"] = [{"title": n.title, "url": n.url, "body": n.body, "images": json.loads(n.images or "[]"),
+                         "created_at": D.iso(n.created_at), "user_email": u.email if u else ""} for n, u in rows]
+        out["users"] = [{"name": u.name, "email": u.email, "role": u.role, "password_hash": u.password_hash,
+                         "disabled": u.disabled_at is not None, "created_at": D.iso(u.created_at)} for u in User.query.order_by(User.id)]
+        out["counts"].update(notes=len(out["notes"]), users=len(out["users"]))
+    return out
 
 
 @bp.get("/settings/stats")
@@ -140,17 +149,70 @@ def export_encrypted():
     if len(pw) < 4:
         raise ApiError("Encryption passphrase must be at least 4 characters.", 422, "validation")
     nonce = nacl.utils.random(24)
-    cipher = nacl.secret.SecretBox(crypto.passphrase_key(pw)).encrypt(json.dumps(_payload(), ensure_ascii=False).encode(), nonce).ciphertext
-    util.info("settings.export.encrypted", uid=g.user.id)
+    full = body().get("include_private") is not False          # default: a complete backup (accounts + notes)
+    cipher = nacl.secret.SecretBox(crypto.passphrase_key(pw)).encrypt(
+        json.dumps(_payload(include_private=full), ensure_ascii=False).encode(), nonce).ciphertext
+    util.info("settings.export.encrypted", uid=g.user.id, complete=full)
     return jsonify({"format": FORMAT_ENC, "version": VERSION, "exported_at": util.now().isoformat(),
                     "nonce": base64.b64encode(nonce).decode(), "data": base64.b64encode(cipher).decode()})
 
 
+def _import_users(rows):
+    """Restore accounts that do not exist yet (by email). Existing accounts are never touched; 2FA is not restored."""
+    import re as _re
+    r = {"imported": 0, "skipped": 0, "failed": 0, "errors": []}
+    for i, row in enumerate(rows):
+        try:
+            email = str(row.get("email") or "").strip().lower()
+            ph = str(row.get("password_hash") or "")
+            if not _re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email) or not _re.match(r"^\$2[aby]\$\d\d\$.{53}$", ph):
+                raise ValueError("invalid email or password hash")
+            if User.query.filter_by(email=email).first():
+                r["skipped"] += 1
+                continue
+            db.session.add(User(name=str(row.get("name") or "")[:255], email=email, password_hash=ph,
+                                role="admin" if row.get("role") == "admin" else "user",
+                                disabled_at=util.now() if row.get("disabled") else None))
+            db.session.commit()
+            r["imported"] += 1
+        except Exception as e:
+            db.session.rollback()
+            r["failed"] += 1
+            r["errors"].append(f"user #{i + 1}: {e}")
+    return r
+
+
+def _import_notes(rows):
+    r = {"imported": 0, "skipped": 0, "failed": 0, "errors": []}
+    for i, row in enumerate(rows):
+        try:
+            text_, title = str(row.get("body") or ""), str(row.get("title") or "")[:255]
+            owner = User.query.filter_by(email=str(row.get("user_email") or "").lower()).first() or g.user
+            if Note.query.filter_by(user_id=owner.id, body=text_, title=title).first():
+                r["skipped"] += 1
+                continue
+            imgs = [x for x in (row.get("images") or []) if isinstance(x, str) and x.startswith("data:image/")]
+            db.session.add(Note(user_id=owner.id, url=str(row.get("url") or "")[:500], title=title, body=text_, images=json.dumps(imgs)))
+            db.session.commit()
+            r["imported"] += 1
+        except Exception as e:
+            db.session.rollback()
+            r["failed"] += 1
+            r["errors"].append(f"note #{i + 1}: {e}")
+    return r
+
+
 def _import_payload(p):
     z = lambda: {"imported": 0, "skipped": 0, "failed": 0, "errors": []}
-    return {"documents": D.import_documents(p["documents"]) if isinstance(p.get("documents"), list) and p["documents"] else z(),
+    extra = {}
+    if isinstance(p.get("users"), list) and p["users"]:
+        extra["users"] = _import_users(p["users"])
+    if isinstance(p.get("notes"), list) and p["notes"]:
+        extra["notes"] = _import_notes(p["notes"])
+    return {**extra,"documents": D.import_documents(p["documents"]) if isinstance(p.get("documents"), list) and p["documents"] else z(),
             "customers": D.import_customers(p["customers"]) if isinstance(p.get("customers"), list) and p["customers"] else z(),
             "items": D.import_items(p["items"]) if isinstance(p.get("items"), list) and p["items"] else z()}
+
 
 
 @bp.post("/settings/import")

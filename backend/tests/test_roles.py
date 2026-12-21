@@ -40,7 +40,7 @@ def test_user_can_do_the_daily_work(staff):
     assert staff.post("/customers", {"name": "Acme"}).status_code == 201
     assert staff.post("/items", {"reference": "T-1", "title": "Thing", "price": 5}).status_code == 201
     assert staff.get("/customers").status_code == 200 and staff.get("/items").status_code == 200
-    assert staff.get("/notes").status_code == 200
+    assert staff.get("/notes").status_code == 403 and staff.post("/notes", {"body": "hi"}).status_code == 201   # may write, not read others' notes
 
 
 def test_user_cannot_delete_customers_or_items(authed, staff):

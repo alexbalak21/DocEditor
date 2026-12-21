@@ -18,8 +18,8 @@ def create_app(overrides=None):
         app.config["SECRET_KEY"] = "dev-only-insecure-key-0123456789abcdef"
     db.init_app(app)
 
-    from .api import auth, documents, misc
-    for m in (auth, documents, misc):
+    from .api import admin, auth, documents, misc
+    for m in (auth, admin, documents, misc):
         app.register_blueprint(m.bp, url_prefix="/api/v1")
 
     @app.errorhandler(ApiError)

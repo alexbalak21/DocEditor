@@ -3,8 +3,9 @@ import { onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../api/client'
 import { useUi } from '../stores/ui'
+import { useAuth } from '../stores/auth'
 
-const ui = useUi(), route = useRoute()
+const ui = useUi(), auth = useAuth(), route = useRoute()
 const title = ref(''), body = ref(''), images = ref([]), url = ref(''), sending = ref(false), drag = ref(false)
 const fileEl = ref(null), titleEl = ref(null)
 
@@ -69,7 +70,7 @@ async function send() {
     </div>
     <div class="note-panel-foot">
       <button class="note-cancel" @click="close">Cancel</button>
-      <router-link to="/notes" class="note-cancel" style="text-decoration:none" @click="close"><i class="fa-solid fa-comments" /> All notes</router-link>
+      <router-link v-if="auth.isAdmin" to="/notes" class="note-cancel" style="text-decoration:none" @click="close"><i class="fa-solid fa-comments" /> All notes</router-link>
       <button class="note-submit" :disabled="sending" data-test="note-send" @click="send">
         <i class="fa-solid" :class="sending ? 'fa-spinner fa-spin' : 'fa-paper-plane'" /> {{ sending ? 'Sending…' : 'Send note' }}
       </button>

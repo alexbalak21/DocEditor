@@ -15,6 +15,7 @@ const routes = [
   { path: '/items', name: 'items', component: () => import('../views/ItemsView.vue') },
   { path: '/profile', name: 'profile', component: () => import('../views/ProfileView.vue') },
   { path: '/notes', name: 'notes', component: () => import('../views/NotesView.vue') },
+  { path: '/admin/users', name: 'admin-users', component: () => import('../views/AdminUsersView.vue'), meta: { admin: true } },
   { path: '/logs', name: 'logs', component: () => import('../views/LogsView.vue'), meta: { admin: true } },
   { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue'), meta: { admin: true } },
   { path: '/documentation', name: 'docs', component: () => import('../views/DocsView.vue') },

@@ -179,6 +179,8 @@ def refresh_session():
     user = db.session.get(User, dev.user_id)
     if not user or user.auth_version != dev.auth_version:
         _reject(dev, "password changed or user gone")
+    if user.disabled_at is not None:
+        _reject(dev, "account disabled")
     fp = parse_ua(user_agent())
     if fp["browser"] != dev.browser or fp["os"] != dev.os:
         _reject(dev, f"fingerprint mismatch ({dev.browser}/{dev.os} -> {fp['browser']}/{fp['os']})")
@@ -246,6 +248,12 @@ def csrf_protect(fn):
     return w
 
 
+def ensure_active(user):
+    """A suspended account is refused everywhere (sign-in, second step, token refresh, every request)."""
+    if user is not None and user.disabled_at is not None:
+        raise ApiError("This account has been disabled. Contact an administrator.", 403, "account_disabled")
+
+
 def login_required(fn):
     @functools.wraps(fn)
     def w(*a, **k):
@@ -260,6 +268,7 @@ def login_required(fn):
         if (not user or user.auth_version != data["av"] or not dev or dev.user_id != user.id
                 or dev.auth_version != user.auth_version or dev.expires_at < t):
             raise ApiError("Session ended. Please sign in again.", 401, "unauthorized")
+        ensure_active(user)
         g.user, g.device_id = user, dev.id
         return fn(*a, **k)
     return w

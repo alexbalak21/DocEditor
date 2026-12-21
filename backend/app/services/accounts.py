@@ -48,6 +48,41 @@ def user_public(u: User) -> dict:
     return {"id": u.id, "name": u.name, "email": u.email, "role": u.role or "user", "totp_enabled": bool(u.totp_enabled_at)}
 
 
+# ── links sent by an administrator (invitation / reset) ─────
+ADMIN_LINK_MINUTES = 48 * 60
+
+
+def make_reset_link(user: User, minutes: int = ADMIN_LINK_MINUTES) -> str:
+    """Single-use set-password link. Any older open link of that user is cancelled."""
+    from flask import request
+    PasswordReset.query.filter_by(user_id=user.id, used_at=None).update({"used_at": now()})
+    token = secrets.token_hex(32)
+    db.session.add(PasswordReset(user_id=user.id, token_hash=hashlib.sha256(token.encode()).hexdigest(), ip=client_ip(),
+                                 expires_at=now() + timedelta(minutes=minutes)))
+    db.session.commit()
+    base = app_base_url() or request.url_root.rstrip("/")
+    return f"{base}/reset-password?token={token}"
+
+
+def send_link_mail(user: User, link: str, kind: str, minutes: int = ADMIN_LINK_MINUTES) -> bool:
+    """Returns True only if a real email left the server (the 'log' driver only writes the log, so it is False)."""
+    app = current_app.config["APP_NAME"]
+    hours = max(1, minutes // 60)
+    if kind == "invite":
+        subject, lead = f"You have been invited to {app}", f"An administrator created an account for you on {app}."
+    else:
+        subject, lead = f"Reset your {app} password", f"An administrator asked for your {app} password to be reset."
+    text = f"Hello {user.name},\n\n{lead}\nChoose your password with this link (works once, valid {hours} hours):\n{link}"
+    html = (f"<div style='font-family:Arial,sans-serif'><p>Hello {util_escape(user.name)},</p><p>{util_escape(lead)}</p>"
+            f"<p><a href='{link}'>Choose my password</a> (works once, valid {hours} hours)</p></div>")
+    try:
+        mailer.send(user.email, user.name, subject, html, text)
+    except Exception as e:
+        util.error("admin.mail_failed", uid=user.id, error=str(e))
+        return False
+    return current_app.config["MAIL_DRIVER"] != "log"
+
+
 # ── login throttling: 5 / email+IP and 20 / IP per 15 min ────
 WINDOW = timedelta(minutes=15)
 

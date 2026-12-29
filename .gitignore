@@ -6,3 +6,4 @@ backend/storage/logs/*
 !backend/storage/logs/.gitkeep
 frontend/node_modules/
 frontend/dist/*
+backend/static/*

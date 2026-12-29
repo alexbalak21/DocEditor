@@ -28,7 +28,15 @@
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
+  "overrides": {
+    "minimatch": "^11.0.8",
+    "glob": "^14.0.2"
+    
+  },
   "directories": {
     "test": "tests"
+  },
+  "allowScripts": {
+    "vue-demi@0.14.10": true
   }
 }

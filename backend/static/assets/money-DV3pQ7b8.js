@@ -1,1 +1,0 @@
-function e(e){let t=Math.round((Number(e)+2**-52)*100)/100,[n,r]=Math.abs(t).toFixed(2).split(`.`);return(t<0?`-`:``)+n.replace(/\B(?=(\d{3})+(?!\d))/g,` `)+`.`+r}export{e as t};

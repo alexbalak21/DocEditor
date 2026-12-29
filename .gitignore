@@ -2,6 +2,7 @@ node_modules/
 __pycache__/
 *.pyc
 .env
+.env.prod
 backend/storage/logs/*
 !backend/storage/logs/.gitkeep
 frontend/node_modules/

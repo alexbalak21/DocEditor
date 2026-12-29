@@ -4,6 +4,8 @@
  *  - "token_expired" (short-lived access JWT) -> one shared silent refresh, then the request is retried
  *  - any other 401 -> the session is over: auth store is cleared and the router sends you to /login
  */
+import { BASE } from '../utils/base'
+
 export class ApiError extends Error {
   constructor(message, status, code, body) { super(message); this.status = status; this.code = code; this.body = body }
 }
@@ -18,7 +20,7 @@ async function raw(method, path, body, opts = {}) {
   const headers = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (method !== 'GET') headers['X-CSRF-Token'] = csrf()
-  const res = await fetch('/api/v1' + path, {
+  const res = await fetch(BASE + 'api/v1' + path, {
     method, headers, credentials: 'same-origin', cache: 'no-store',
     body: body !== undefined ? JSON.stringify(body) : undefined, signal: opts.signal,
   })

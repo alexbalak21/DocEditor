@@ -1,4 +1,5 @@
 <script setup>
+import { BASE } from '../utils/base'
 import UserMenu from '../components/UserMenu.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -146,7 +147,7 @@ function loadPasted() { try { importText(pasteText.value); pasteText.value = '';
 
 // ── actions ──
 async function print() { if (await save({ silent: true })) router.push(`/documents/${docId.value}/print`) }
-async function pdf() { if (await save({ silent: true })) window.open(`/api/v1/documents/${docId.value}/pdf`, '_blank') }
+async function pdf() { if (await save({ silent: true })) window.open(`${BASE}api/v1/documents/${docId.value}/pdf`, '_blank') }
 async function sendEmail() {
   if (!(await save({ silent: true }))) return
   email.busy = true

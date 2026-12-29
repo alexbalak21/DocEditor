@@ -1,4 +1,4 @@
-/* End-to-end test: real Chromium against a running Flask (serving frontend/dist) + MySQL.
+/* End-to-end test: real Chromium against a running Flask (serving backend/static) + MySQL.
  *   E2E_URL=http://127.0.0.1:5057 E2E_EMAIL=me@test.io E2E_PASSWORD=... E2E_LOG_DIR=backend/storage/logs node e2e/run.cjs
  * Needs `npm i -D playwright` (or any global playwright) and an empty database with that user. */
 const { chromium } = require('playwright')

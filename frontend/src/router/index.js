@@ -1,3 +1,4 @@
+import { BASE } from '../utils/base'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuth } from '../stores/auth'
 
@@ -21,7 +22,7 @@ const routes = [
   { path: '/:pathMatch(.*)*', redirect: '/documents' },
 ]
 
-const router = createRouter({ history: createWebHistory(), routes })
+const router = createRouter({ history: createWebHistory(BASE), routes })
 
 router.beforeEach((to) => {
   const auth = useAuth()

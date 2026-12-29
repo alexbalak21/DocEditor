@@ -42,12 +42,18 @@ def _secure() -> bool:
     return current_app.config["TRUSTED_PROXY"] and request.headers.get("X-Forwarded-Proto") == "https"
 
 
+def _path(path: str) -> str:
+    """Prefix a cookie path with the sub-folder the app is mounted on ("" at the domain root)."""
+    root = request.script_root.rstrip("/")
+    return (root or "/") if path == "/" else root + path
+
+
 def _set(resp, name, value, path, max_age=None, httponly=True):
-    resp.set_cookie(name, value, max_age=max_age, path=path, secure=_secure(), httponly=httponly, samesite="Lax")
+    resp.set_cookie(name, value, max_age=max_age, path=_path(path), secure=_secure(), httponly=httponly, samesite="Lax")
 
 
 def _clear(resp, name, path):
-    resp.set_cookie(name, "", max_age=0, expires=0, path=path, secure=_secure(), httponly=name != CSRF, samesite="Lax")
+    resp.set_cookie(name, "", max_age=0, expires=0, path=_path(path), secure=_secure(), httponly=name != CSRF, samesite="Lax")
 
 
 def clear_all(resp):

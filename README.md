@@ -5,7 +5,7 @@ A rebuild of the PHP invoice / quote / proforma / credit-note / delivery-note ed
 ```
 backend/   Flask 3 API (/api/v1) · SQLAlchemy · PyJWT · PyNaCl · Jinja2 sandbox · WeasyPrint (optional)
 frontend/  Vue 3 · Vite · Pinia · Vue Router · Tailwind · vitest · Playwright-style E2E script
-frontend/dist/  prebuilt SPA (Flask serves it, so shared hosting needs no Node)
+backend/static/ prebuilt SPA (Flask serves it, so shared hosting needs no Node)
 ```
 
 > **Portfolio demo:** run with `DEMO_MODE=1` for a no-login, fictional-data version — see [`DEMO.md`](DEMO.md).
@@ -46,7 +46,7 @@ flask --app wsgi run --port 5000
 
 # frontend (hot reload, proxies /api to Flask)
 cd ../frontend && npm install && npm run dev      # http://localhost:5173
-npm run build                                     # -> frontend/dist (Flask serves it)
+npm run build                                     # -> backend/static (Flask serves it)
 ```
 
 ### Reusing the PHP app's database

@@ -1,11 +1,30 @@
 import os
+from urllib.parse import urlparse
 
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify
 from werkzeug.exceptions import HTTPException
 
 from .config import Config
 from .extensions import db
 from .util import ApiError
+
+
+def _mount_under_prefix(app):
+    """Serve under the path of APP_URL (e.g. /doc-editor), whether or not the host already strips it."""
+    prefix = urlparse(app.config.get("APP_URL") or "").path.rstrip("/")
+    if not prefix:
+        return
+    inner = app.wsgi_app
+
+    def middleware(environ, start_response):
+        path = environ.get("PATH_INFO", "")
+        if not environ.get("SCRIPT_NAME", "").rstrip("/"):
+            environ["SCRIPT_NAME"] = prefix
+        if path == prefix or path.startswith(prefix + "/"):
+            environ["PATH_INFO"] = path[len(prefix):] or "/"
+        return inner(environ, start_response)
+
+    app.wsgi_app = middleware
 
 
 def create_app(overrides=None):
@@ -25,6 +44,7 @@ def create_app(overrides=None):
             os.makedirs(os.path.join(app.config["ROOT"], "storage"), exist_ok=True)
             app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"connect_args": {"timeout": 20}}
     db.init_app(app)
+    _mount_under_prefix(app)
 
     from .api import auth, documents, misc
     for m in (auth, documents, misc):
@@ -56,18 +76,8 @@ def create_app(overrides=None):
             r.headers["Cache-Control"] = "no-store"
         return r
 
-    # Optional: serve the built SPA (frontend/dist) from Flask itself (handy on shared hosting).
-    dist = app.config.get("SPA_DIST") or os.path.join(os.path.dirname(app.config["ROOT"]), "frontend", "dist")
-    if os.path.isdir(dist):
-        @app.get("/", defaults={"path": ""})
-        @app.get("/<path:path>")
-        def spa(path):
-            if path.startswith("api/"):
-                return jsonify({"ok": False, "error": "Not found", "code": "not_found"}), 404
-            full = os.path.join(dist, path)
-            if path and os.path.isfile(full):
-                return send_from_directory(dist, path)
-            return send_from_directory(dist, "index.html")
+    from . import spa
+    spa.register(app)
 
     if app.config.get("DEMO_MODE"):
         from . import demo

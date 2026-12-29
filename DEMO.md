@@ -27,7 +27,7 @@ cd .. && ./scripts/demo.sh                          # http://localhost:5000
 pip install -r backend/requirements.txt gunicorn
 cd backend && DEMO_MODE=1 gunicorn -w 1 -b 0.0.0.0:$PORT wsgi:app      # keep ONE worker: SQLite + in-process reset timer
 ```
-* Commit `frontend/dist` (or build it in CI) — Flask serves it, no Node needed at runtime.
+* Commit `backend/static` (or build it in CI) — Flask serves it, no Node needed at runtime.
 * Render / Railway / Fly.io / PythonAnywhere / a VPS all work. On hosts with an ephemeral disk the demo simply
   re-seeds at each start, which is fine.
 * PDF needs WeasyPrint's system libraries (Pango). Without them the PDF button reports "not available" and Print still works.

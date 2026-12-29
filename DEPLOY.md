@@ -3,8 +3,8 @@
 You need: Python 3.10+ app support, MySQL/MariaDB, HTTPS. **No Node, no Docker, no root.**
 
 1. **Database** — create a MySQL database + user in cPanel. Either keep the PHP app's data (copy it, see README) or run `init-db` (step 6).
-2. **Upload** the project (the prebuilt `frontend/dist` is included; rebuild locally with `npm run build` if you change the UI). Keep `backend/` **outside** the public web root if you can.
-3. **Setup Python App** (cPanel): Python version 3.10+, application root = `…/docedit/backend`, application URL = your domain, startup file `passenger_wsgi.py`, entry point `application`. Flask serves the SPA from `../frontend/dist`, so one app serves everything.
+2. **Upload** the project (the prebuilt `backend/static` is included; rebuild locally with `npm run build` if you change the UI). Keep `backend/` **outside** the public web root if you can.
+3. **Setup Python App** (cPanel): Python version 3.10+, application root = `…/docedit/backend`, application URL = your domain, startup file `passenger_wsgi.py`, entry point `application`. Flask serves the SPA from `backend/static`, so one app serves everything.
 4. **Install packages** with the “Run pip install” button / the virtualenv command cPanel shows: `pip install -r requirements.txt`.
 5. **Environment** — in the same screen add variables (or create `backend/.env` from `.env.example`): `APP_ENV=production`, `APP_URL=https://your-domain`, `SECRET_KEY`, `APP_KEY`, `DB_URL=mysql+pymysql://USER:PASS@localhost/DBNAME?charset=utf8mb4`, `MAIL_DRIVER=smtp` + `MAIL_*`, `COOKIE_SECURE=auto`, `TRUSTED_PROXY=true` (shared hosts sit behind a proxy).
 6. **Initialise**: in the cPanel terminal (activate the venv first): `flask --app wsgi init-db` (empty DB only) then `flask --app wsgi create-user`.
@@ -14,7 +14,7 @@ You need: Python 3.10+ app support, MySQL/MariaDB, HTTPS. **No Node, no Docker, 
 10. **Logs** — Logs page, or `backend/storage/logs/` (must be writable).
 
 ## Any other host (VPS)
-`gunicorn -w 3 -b 127.0.0.1:8000 wsgi:app` behind nginx (`proxy_pass`, set `X-Forwarded-For/Proto`, `TRUSTED_PROXY=true`). nginx may serve `frontend/dist` directly with `try_files $uri /index.html` and proxy only `/api/`.
+`gunicorn -w 3 -b 127.0.0.1:8000 wsgi:app` behind nginx (`proxy_pass`, set `X-Forwarded-For/Proto`, `TRUSTED_PROXY=true`). nginx may serve `backend/static` directly with `try_files $uri /index.html` and proxy only `/api/`.
 
 ## Updating
 Pull new code → `pip install -r requirements.txt` → restart the app. There is no migration tool: schema changes ship as SQL in release notes (`schema.sql` is the current full schema).
